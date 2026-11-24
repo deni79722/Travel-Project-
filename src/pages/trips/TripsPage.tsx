@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from 'react';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import './TripsPage.css';
 
 interface Trip {
@@ -12,7 +14,16 @@ interface Trip {
 }
 
 function TripsPage() {
-    const [trips, setTrips] = useState<Trip[]>([
+    const navigate = useNavigate();
+
+    const [trips, setTrips] = useState<Trip[]>(() => {
+    const savedTrips = localStorage.getItem('trips');
+
+    if (savedTrips) {
+        return JSON.parse(savedTrips) as Trip[];
+    }
+
+    return [
         {
             id: 1,
             name: 'Summer in Italy',
@@ -31,7 +42,11 @@ function TripsPage() {
             endDate: '2027-08-12',
             image: 'https://images.unsplash.com/photo-1533105079780-92b9be482077',
         },
-    ]);
+    ];
+});
+    useEffect(() => {
+    localStorage.setItem('trips', JSON.stringify(trips));
+}, [trips]);
 
     const [showForm, setShowForm] = useState(false);
 
@@ -180,7 +195,14 @@ function TripsPage() {
                                 {trip.startDate} — {trip.endDate}
                             </p>
 
-                            <button className="view-trip-button">
+                            <button
+                                className="view-trip-button"
+                                onClick={() =>
+                                    navigate(`/trips/${trip.id}`, {
+                                        state: { trip }
+                                    })
+                                }
+                            >
                                 View Trip
                             </button>
                         </div>

@@ -1,24 +1,40 @@
 
 import { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import {
+    createUserWithEmailAndPassword,
+    updateProfile
+} from "firebase/auth";
+import { auth } from "../../firebase/firebase";
+
 import AuthLayout from "../../features/auth/components/AuthLayout";
 import "./AuthPages.css";
 
 function RegisterPage() {
+    const navigate = useNavigate();
+
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
 
-    function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    async function handleSubmit(
+        event: React.FormEvent<HTMLFormElement>
+    ) {
         event.preventDefault();
+        setError("");
 
-        if (!name || !email || !password || !confirmPassword) {
+        const trimmedName = name.trim();
+        const trimmedEmail = email.trim();
+
+        if (!trimmedName || !trimmedEmail || !password || !confirmPassword) {
             setError("Please complete all fields.");
             return;
         }
 
-        if (!email.includes("@")) {
+        if (!trimmedEmail.includes("@")) {
             setError("Please enter a valid email address.");
             return;
         }
@@ -33,12 +49,47 @@ function RegisterPage() {
             return;
         }
 
-        setError("");
+        try {
+            setLoading(true);
 
-        console.log("Register form submitted:", {
-            name,
-            email
-        });
+            const userCredential = await createUserWithEmailAndPassword(
+                auth,
+                trimmedEmail,
+                password
+            );
+
+            await updateProfile(userCredential.user, {
+                displayName: trimmedName
+            });
+
+            navigate("/trips");
+        } catch (error: unknown) {
+            const errorCode = (error as { code?: string }).code;
+
+            switch (errorCode) {
+                case "auth/email-already-in-use":
+                    setError("An account with this email already exists.");
+                    break;
+
+                case "auth/invalid-email":
+                    setError("Please enter a valid email address.");
+                    break;
+
+                case "auth/weak-password":
+                    setError("Please choose a stronger password.");
+                    break;
+
+                case "auth/operation-not-allowed":
+                    setError("Email and password registration is not enabled.");
+                    break;
+
+                default:
+                    setError("Registration failed. Please try again.");
+                    console.error("Registration error:", error);
+            }
+        } finally {
+            setLoading(false);
+        }
     }
 
     return (
@@ -55,6 +106,7 @@ function RegisterPage() {
                         placeholder="Enter your full name"
                         value={name}
                         onChange={(event) => setName(event.target.value)}
+                        required
                     />
                 </div>
 
@@ -66,6 +118,7 @@ function RegisterPage() {
                         placeholder="Enter your email"
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
+                        required
                     />
                 </div>
 
@@ -77,6 +130,8 @@ function RegisterPage() {
                         placeholder="Create a password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
+                        required
+                        minLength={6}
                     />
                 </div>
 
@@ -90,17 +145,23 @@ function RegisterPage() {
                         onChange={(event) =>
                             setConfirmPassword(event.target.value)
                         }
+                        required
                     />
                 </div>
 
                 {error && <p className="form-error">{error}</p>}
 
-                <button type="submit" className="auth-button">
-                    Create Account
+                <button
+                    type="submit"
+                    className="auth-button"
+                    disabled={loading}
+                >
+                    {loading ? "Creating account..." : "Create Account"}
                 </button>
 
                 <p className="auth-switch">
-                    Already have an account? <a href="/login">Login</a>
+                    Already have an account?{" "}
+                    <Link to="/login">Login</Link>
                 </p>
             </form>
         </AuthLayout>

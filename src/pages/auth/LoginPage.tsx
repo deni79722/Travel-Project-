@@ -1,15 +1,25 @@
 
 import { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../../firebase/firebase";
+
 import AuthLayout from "../../features/auth/components/AuthLayout";
 import "./AuthPages.css";
 
 function LoginPage() {
+    const navigate = useNavigate();
+
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
 
-    function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    async function handleSubmit(
+        event: React.FormEvent<HTMLFormElement>
+    ) {
         event.preventDefault();
+        setError("");
 
         if (!email || !password) {
             setError("Please complete all fields.");
@@ -21,9 +31,39 @@ function LoginPage() {
             return;
         }
 
-        setError("");
+        try {
+            setLoading(true);
 
-        console.log("Login form submitted:", { email, password });
+            await signInWithEmailAndPassword(
+                auth,
+                email.trim(),
+                password
+            );
+
+            navigate("/trips");
+        } catch (error: any) {
+            switch (error.code) {
+                case "auth/invalid-credential":
+                case "auth/wrong-password":
+                case "auth/user-not-found":
+                    setError("Incorrect email or password.");
+                    break;
+
+                case "auth/invalid-email":
+                    setError("Invalid email address.");
+                    break;
+
+                case "auth/too-many-requests":
+                    setError("Too many attempts. Please try again later.");
+                    break;
+
+                default:
+                    setError("Login failed. Please try again.");
+                    console.error("Login error:", error);
+            }
+        } finally {
+            setLoading(false);
+        }
     }
 
     return (
@@ -40,6 +80,7 @@ function LoginPage() {
                         placeholder="Enter your email"
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
+                        required
                     />
                 </div>
 
@@ -51,17 +92,23 @@ function LoginPage() {
                         placeholder="Enter your password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
+                        required
                     />
                 </div>
 
                 {error && <p className="form-error">{error}</p>}
 
-                <button type="submit" className="auth-button">
-                    Login
+                <button
+                    type="submit"
+                    className="auth-button"
+                    disabled={loading}
+                >
+                    {loading ? "Logging in..." : "Login"}
                 </button>
 
                 <p className="auth-switch">
-                    Don't have an account? <a href="/register">Register</a>
+                    Don't have an account?{" "}
+                    <Link to="/register">Register</Link>
                 </p>
             </form>
         </AuthLayout>
@@ -69,3 +116,4 @@ function LoginPage() {
 }
 
 export default LoginPage;
+
