@@ -67,9 +67,9 @@ export async function deleteTrip(tripId: string): Promise<void> {
 // Listen for real-time changes to a user's trips
 export function subscribeToUserTrips(
     userId: string,
-    callback: (trips: Trip[]) => void
+    callback: (trips: Trip[]) => void,
+    onError?: (error: Error) => void
 ): () => void {
-
     const tripsRef = collection(db, TRIPS_COLLECTION);
 
     const tripsQuery = query(
@@ -77,12 +77,19 @@ export function subscribeToUserTrips(
         where('ownerId', '==', userId)
     );
 
-    return onSnapshot(tripsQuery, (snapshot) => {
-        const trips = snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data()
-        })) as Trip[];
+    return onSnapshot(
+        tripsQuery,
+        (snapshot) => {
+            const trips = snapshot.docs.map((document) => ({
+                id: document.id,
+                ...document.data()
+            })) as Trip[];
 
-        callback(trips);
-    });
+            callback(trips);
+        },
+        (error) => {
+            console.error('Error listening to trips:', error);
+            onError?.(error);
+        }
+    );
 }

@@ -1,21 +1,40 @@
-
 import { useState, useEffect, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 import type { Trip } from '../../models/Trip';
 import type { Destination } from '../../models/Destination';
+
+import { useAuth } from '../../features/auth/useAuth';
+
 import { getDestinations } from '../../services/destinationService';
+
+import {
+    subscribeToUserTrips,
+    createTrip,
+    updateTrip,
+    deleteTrip
+} from '../../services/tripService';
 
 import './TripsPage.css';
 
 function TripsPage() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+
+    const location = useLocation();
+    const preselectedDestinationId = (location.state as { destinationId?: string } | null)?.destinationId;
 
     const [trips, setTrips] = useState<Trip[]>([]);
     const [destinations, setDestinations] = useState<Destination[]>([]);
+
     const [destinationId, setDestinationId] = useState('');
     const [loadingDestinations, setLoadingDestinations] = useState(true);
     const [destinationError, setDestinationError] = useState('');
+
+    const [loadingTrips, setLoadingTrips] = useState(true);
+    const [tripError, setTripError] = useState('');
+    const [formError, setFormError] = useState('');
+    const [savingTrip, setSavingTrip] = useState(false);
 
     const [showForm, setShowForm] = useState(false);
     const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
@@ -42,6 +61,33 @@ function TripsPage() {
         loadDestinations();
     }, []);
 
+    // Listen for real-time changes to the authenticated user's trips.
+    useEffect(() => {
+        if (!user) {
+            setTrips([]);
+            setLoadingTrips(false);
+            return;
+        }
+
+        setLoadingTrips(true);
+        setTripError('');
+
+        const unsubscribe = subscribeToUserTrips(
+            user.uid,
+            (userTrips) => {
+                setTrips(userTrips);
+                setLoadingTrips(false);
+            },
+            (error) => {
+                setTripError('Could not load your trips. Please try again.');
+                setLoadingTrips(false);
+                console.error('Trip subscription error:', error);
+            }
+        );
+
+        return () => unsubscribe();
+    }, [user]);
+
     // Clear the form.
     function resetForm() {
         setTripName('');
@@ -49,13 +95,18 @@ function TripsPage() {
         setStartDate('');
         setEndDate('');
         setDescription('');
+        setFormError('');
         setEditingTrip(null);
         setShowForm(false);
     }
 
-    // Open the form to create a trip.
     function openCreateForm() {
         resetForm();
+    
+        if (preselectedDestinationId) {
+            setDestinationId(preselectedDestinationId);
+        }
+    
         setShowForm(true);
     }
 
@@ -72,12 +123,33 @@ function TripsPage() {
         setShowForm(true);
     }
 
-    // Create or update a trip.
-    function handleSubmitTrip(event: FormEvent<HTMLFormElement>) {
+    // Create or update a trip in Firestore.
+    async function handleSubmitTrip(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        setFormError('');
+
+        if (!user) {
+            setTripError('You must be logged in to manage trips.');
+            return;
+        }
+
+        if (!tripName.trim()) {
+            setFormError('Please enter a trip name.');
+            return;
+        }
+
+        if (!destinationId) {
+            setFormError('Please select a destination.');
+            return;
+        }
+
+        if (!startDate || !endDate) {
+            setFormError('Please select both a start date and an end date.');
+            return;
+        }
 
         if (endDate < startDate) {
-            alert('The end date cannot be before the start date.');
+            setFormError('The end date cannot be before the start date.');
             return;
         }
 
@@ -86,58 +158,64 @@ function TripsPage() {
         );
 
         if (!selectedDestination) {
-            alert('Please select a valid destination.');
+            setFormError('Please select a valid destination.');
             return;
         }
 
-        if (editingTrip) {
-            // Update an existing trip.
-            setTrips((previousTrips) =>
-                previousTrips.map((trip) =>
-                    trip.id === editingTrip.id
-                        ? {
-                            ...trip,
-                            name: tripName,
-                            destinationId: selectedDestination.id,
-                            destinationName: selectedDestination.name,
-                            startDate,
-                            endDate,
-                            description,
-                        }
-                        : trip
-                )
-            );
-        } else {
-            // Create a new trip.
-            const newTrip: Trip = {
-                id: crypto.randomUUID(),
-                ownerId: 'temporary-user',
-                name: tripName,
+        setSavingTrip(true);
+        setTripError('');
+
+        try {
+            const tripData = {
+                name: tripName.trim(),
                 destinationId: selectedDestination.id,
                 destinationName: selectedDestination.name,
                 startDate,
                 endDate,
-                description,
-                currency: 'EUR',
+                description: description.trim(),
             };
 
-            setTrips((previousTrips) => [...previousTrips, newTrip]);
-        }
+            if (editingTrip) {
+                // Update an existing trip in Firestore.
+                await updateTrip(editingTrip.id, tripData);
+            } else {
+                // Create a new trip in Firestore.
+                await createTrip({
+                    ...tripData,
+                    ownerId: user.uid,
+                    currency: 'EUR',
+                });
+            }
 
-        resetForm();
+            // The real-time listener updates the trips automatically.
+            resetForm();
+
+        } catch (error) {
+            console.error('Error saving trip:', error);
+            setTripError('Could not save your trip. Please try again.');
+        } finally {
+            setSavingTrip(false);
+        }
     }
 
-    // Delete a trip after confirmation.
-    function handleDeleteTrip(tripId: string) {
+    // Delete a trip from Firestore after confirmation.
+    async function handleDeleteTrip(tripId: string) {
         const confirmed = window.confirm(
             'Are you sure you want to delete this trip?'
         );
 
         if (!confirmed) return;
 
-        setTrips((previousTrips) =>
-            previousTrips.filter((trip) => trip.id !== tripId)
-        );
+        setTripError('');
+
+        try {
+            await deleteTrip(tripId);
+
+            // The real-time listener removes the deleted trip automatically.
+        } catch (error) {
+            console.error('Error deleting trip:', error);
+            setTripError('Could not delete the trip. Please try again.');
+        }
     }
 
     return (
@@ -152,16 +230,29 @@ function TripsPage() {
                 <button
                     className="create-trip-button"
                     onClick={openCreateForm}
+                    disabled={savingTrip}
                 >
                     + Create New Trip
                 </button>
             </header>
+
+            {tripError && (
+                <p className="error-message">
+                    {tripError}
+                </p>
+            )}
 
             {showForm && (
                 <section className="trip-form">
                     <h2>
                         {editingTrip ? 'Edit Trip' : 'Create a New Trip'}
                     </h2>
+
+                    {formError && (
+                        <p className="error-message" role="alert">
+                            {formError}
+                        </p>
+                    )}
 
                     <form onSubmit={handleSubmitTrip}>
                         <label>
@@ -257,14 +348,20 @@ function TripsPage() {
                             <button
                                 type="submit"
                                 className="save-trip-button"
+                                disabled={savingTrip}
                             >
-                                {editingTrip ? 'Save Changes' : 'Create Trip'}
+                                {savingTrip
+                                    ? 'Saving...'
+                                    : editingTrip
+                                        ? 'Save Changes'
+                                        : 'Create Trip'}
                             </button>
 
                             <button
                                 type="button"
                                 className="cancel-trip-button"
                                 onClick={resetForm}
+                                disabled={savingTrip}
                             >
                                 Cancel
                             </button>
@@ -274,7 +371,11 @@ function TripsPage() {
             )}
 
             <section className="trips-grid">
-                {trips.map((trip) => (
+                {loadingTrips && (
+                    <p>Loading your trips...</p>
+                )}
+
+                {!loadingTrips && trips.map((trip) => (
                     <article className="trip-card" key={trip.id}>
                         <div className="trip-image-placeholder">
                             <span>✈️</span>
@@ -328,7 +429,7 @@ function TripsPage() {
                 ))}
             </section>
 
-            {trips.length === 0 && (
+            {!loadingTrips && trips.length === 0 && !tripError && (
                 <div className="empty-trips">
                     <h2>No trips planned yet!</h2>
                     <p>Start planning your next adventure.</p>

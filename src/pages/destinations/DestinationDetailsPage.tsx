@@ -11,6 +11,8 @@ function DestinationDetailsPage() {
     const [destination, setDestination] = useState<Destination | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const fallbackImage =
+    'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800';
 
     useEffect(() => {
         async function loadDestination() {
@@ -76,11 +78,15 @@ function DestinationDetailsPage() {
 
             <section className="destination-details-card">
 
-                <img
-                    className="destination-details-image"
-                    src={destination.imageUrl}
-                    alt={destination.name}
-                />
+            <img
+    className="destination-details-image"
+    src={destination.imageUrl || fallbackImage}
+    alt={destination.name}
+    onError={(event) => {
+        event.currentTarget.onerror = null;
+        event.currentTarget.src = fallbackImage;
+    }}
+/>
 
                 <div className="destination-details-info">
 
@@ -99,11 +105,17 @@ function DestinationDetailsPage() {
                     </p>
 
                     <button
-                        className="plan-trip-button"
-                        onClick={() => navigate('/trips')}
-                    >
-                        Plan a Trip
-                    </button>
+    className="plan-trip-button"
+    onClick={() =>
+        navigate('/trips', {
+            state: {
+                destinationId: destination.id
+            }
+        })
+    }
+>
+    Plan a Trip
+</button>
 
                 </div>
 

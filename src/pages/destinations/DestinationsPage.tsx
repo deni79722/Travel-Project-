@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import type { Destination } from '../../models/Destination';
 import { getDestinations } from '../../services/destinationService';
 import './DestinationsPage.css';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 
 function DestinationsPage() {
@@ -46,6 +45,7 @@ function DestinationsPage() {
             destination.country === selectedCountry;
         return matchesSearch && matchesCountry;
     });
+    const fallbackImage ='https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800';
     return (
         <main className="destinations-page">
             <header className="destinations-header">
@@ -70,6 +70,16 @@ function DestinationsPage() {
                         </option>
                     ))}
                 </select>
+                <button
+                    type="button"
+                    className="reset-filters-button"
+                    onClick={() => {
+                        setSearch('');
+                        setSelectedCountry('All');
+                    }}
+                >
+                    Reset filters
+                </button>
             </section>
             <section className="all-destinations">
                 {loading && <p>Loading destinations...</p>}
@@ -84,10 +94,14 @@ function DestinationsPage() {
                                 key={destination.id}
                             >
                                 <article className="destination-card">
-                                    <img
-                                        src={destination.imageUrl}
-                                        alt={destination.name}
-                                    />
+                                <img
+    src={destination.imageUrl || fallbackImage}
+    alt={destination.name}
+    onError={(event) => {
+        event.currentTarget.onerror = null;
+        event.currentTarget.src = fallbackImage;
+    }}
+/>
                                     <div className="destination-info">
                                         <h3>{destination.name}</h3>
                                         <p>{destination.country}</p>

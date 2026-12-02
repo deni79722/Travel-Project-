@@ -1,10 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import type { Destination } from '../../models/Destination';
+import { getDestinations } from '../../services/destinationService';
 import './HomePage.css';
 
 function HomePage() {
     const [search, setSearch] = useState('');
+    const [destinations, setDestinations] = useState<Destination[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
     const navigate = useNavigate();
+
+    const fallbackImage =
+        'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800';
+
+    useEffect(() => {
+        async function loadDestinations() {
+            try {
+                const data = await getDestinations();
+                setDestinations(data);
+                setError('');
+            } catch (err) {
+                console.error('Error loading destinations:', err);
+                setError('Could not load destinations.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        loadDestinations();
+    }, []);
 
     function handleSearch() {
         const searchValue = search.trim();
@@ -85,117 +111,42 @@ function HomePage() {
                     </Link>
                 </div>
 
-                <div className="destination-grid">
+                {loading && (
+                    <p>Loading destinations...</p>
+                )}
 
-                    {/* Italy */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1516483638261-f4dbaf036963"
-                            alt="Cinque Terre"
-                        />
-                        <div className="destination-info">
-                            <h3>Cinque Terre</h3>
-                            <p>Italy 🇮🇹</p>
-                        </div>
+                {error && (
+                    <p className="no-results">{error}</p>
+                )}
+
+                {!loading && !error && (
+                    <div className="destination-grid">
+                        {destinations.slice(0, 9).map((destination) => (
+                            <Link
+                                to={`/destinations/${destination.id}`}
+                                className="destination-card-link"
+                                key={destination.id}
+                            >
+                                <article className="destination-card">
+                                    <img
+                                        src={destination.imageUrl || fallbackImage}
+                                        alt={destination.name}
+                                        onError={(event) => {
+                                            event.currentTarget.onerror = null;
+                                            event.currentTarget.src = fallbackImage;
+                                        }}
+                                    />
+
+                                    <div className="destination-info">
+                                        <h3>{destination.name}</h3>
+                                        <p>{destination.country}</p>
+                                    </div>
+                                </article>
+                            </Link>
+                        ))}
                     </div>
+                )}
 
-                    {/* Switzerland */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee"
-                            alt="Swiss Alps"
-                        />
-                        <div className="destination-info">
-                            <h3>Swiss Alps</h3>
-                            <p>Switzerland 🇨🇭</p>
-                        </div>
-                    </div>
-
-                    {/* Greece */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1533105079780-92b9be482077"
-                            alt="Santorini"
-                        />
-                        <div className="destination-info">
-                            <h3>Santorini</h3>
-                            <p>Greece 🇬🇷</p>
-                        </div>
-                    </div>
-
-                    {/* France */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1502602898657-3e91760cbb34"
-                            alt="Paris"
-                        />
-                        <div className="destination-info">
-                            <h3>Paris</h3>
-                            <p>France 🇫🇷</p>
-                        </div>
-                    </div>
-
-                    {/* Indonesia */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1537996194471-e657df975ab4"
-                            alt="Bali"
-                        />
-                        <div className="destination-info">
-                            <h3>Bali</h3>
-                            <p>Indonesia 🇮🇩</p>
-                        </div>
-                    </div>
-
-                    {/* Japan */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e"
-                            alt="Kyoto"
-                        />
-                        <div className="destination-info">
-                            <h3>Kyoto</h3>
-                            <p>Japan 🇯🇵</p>
-                        </div>
-                    </div>
-
-                    {/* Portugal */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1555881400-74d7acaacd8b"
-                            alt="Lisbon"
-                        />
-                        <div className="destination-info">
-                            <h3>Lisbon</h3>
-                            <p>Portugal 🇵🇹</p>
-                        </div>
-                    </div>
-
-                    {/* United States */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1518391846015-55a9cc003b25"
-                            alt="New York"
-                        />
-                        <div className="destination-info">
-                            <h3>New York</h3>
-                            <p>United States 🇺🇸</p>
-                        </div>
-                    </div>
-
-                    {/* United Arab Emirates */}
-                    <div className="destination-card">
-                        <img
-                            src="https://images.unsplash.com/photo-1512453979798-5ea266f8880c"
-                            alt="Dubai"
-                        />
-                        <div className="destination-info">
-                            <h3>Dubai</h3>
-                            <p>United Arab Emirates 🇦🇪</p>
-                        </div>
-                    </div>
-
-                </div>
             </section>
 
         </main>

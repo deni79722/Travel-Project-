@@ -31,9 +31,11 @@
 }
 
 .hero-content h1 {
+    color: #ffffff !important;
     font-size: 58px;
     line-height: 1.15;
     margin: 20px 0;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
 
 .hero-description {
