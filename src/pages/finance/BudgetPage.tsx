@@ -10,6 +10,10 @@ import type { Trip } from "../../models/Trip";
 import { BudgetSummaryCard } from "../../features/expenses/BudgetSummaryCard";
 import { ExpenseForm, type ExpenseFormValues } from "../../features/expenses/ExpenseForm";
 import { ExpenseList } from "../../features/expenses/ExpenseList";
+import { FinancialDashboard } from "../../features/expenses/FinancialDashboard";
+import type { TripFinancialInput } from "../../utils/budgetCalculations";
+
+
 
 interface BudgetPageProps {
   trip?: Trip;
@@ -170,7 +174,72 @@ export function BudgetPage({
 
   const hasActiveFilters =
     searchQuery.trim() !== "" || selectedCategory !== "ALL" || sortBy !== "date-desc";
+  const dashboardTripsData = useMemo<TripFinancialInput[]>(() => {
+    const activeTripEntry: TripFinancialInput = {
+      tripId: activeTripId,
+      tripName: trip?.name ?? "Current Trip",
+      destinationName: trip?.destinationName ?? "Demo Destination",
+      currency: activeCurrency,
+      budget,
+      expenses,
+    };
 
+    if (trip || propTripId) {
+      return [activeTripEntry];
+    }
+
+    return [
+      activeTripEntry,
+      {
+        tripId: "demo-trip-2",
+        tripName: "Rome Weekend",
+        destinationName: "Rome, Italy",
+        currency: activeCurrency,
+        budget: 900,
+        expenses: [
+          {
+            id: "demo-exp-201",
+            tripId: "demo-trip-2",
+            userId: activeUserId,
+            title: "Boutique Hotel",
+            amount: 420,
+            currency: activeCurrency,
+            category: "Accommodation",
+            date: "2026-10-12",
+          },
+          {
+            id: "demo-exp-202",
+            tripId: "demo-trip-2",
+            userId: activeUserId,
+            title: "Trattoria Dinners",
+            amount: 165,
+            currency: activeCurrency,
+            category: "Food",
+            date: "2026-10-13",
+          },
+        ],
+      },
+      {
+        tripId: "demo-trip-3",
+        tripName: "Lisbon Escape",
+        destinationName: "Lisbon, Portugal",
+        currency: activeCurrency,
+        budget: undefined, // testează cazul fără buget setat -> remaining: null
+        expenses: [
+          {
+            id: "demo-exp-301",
+            tripId: "demo-trip-3",
+            userId: activeUserId,
+            title: "Roundtrip Flights",
+            amount: 310,
+            currency: activeCurrency,
+            category: "Transport",
+            date: "2026-11-04",
+          },
+        ],
+      },
+    ];
+  }, [activeTripId, trip, propTripId, activeCurrency, budget, expenses, activeUserId]);
   return (
     <div style={{ maxWidth: "940px", margin: "0 auto", padding: "24px 20px 52px" }}>
       <div
@@ -275,6 +344,7 @@ export function BudgetPage({
         expenses={expenses}
         onBudgetChange={(val) => void handleBudgetUpdate(val)}
       />
+      <FinancialDashboard tripsData={dashboardTripsData} currency={activeCurrency} />
 
       <ExpenseForm
         defaultCurrency={activeCurrency}

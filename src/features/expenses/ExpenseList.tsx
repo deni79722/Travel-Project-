@@ -7,6 +7,22 @@ interface ExpenseListProps {
   onDelete: (expenseId: string) => Promise<void>;
   onResetFilters: () => void;
 }
+function getCategoryBadgeStyle(category: string): React.CSSProperties {
+  switch (category.trim().toLowerCase()) {
+    case "accommodation":
+      return { backgroundColor: "#e0f2fe", color: "#0369a1", border: "1px solid #bae6fd" };
+    case "transport":
+      return { backgroundColor: "#ede9fe", color: "#6d28d9", border: "1px solid #ddd6fe" };
+    case "food":
+      return { backgroundColor: "#ffedd5", color: "#c2410c", border: "1px solid #fed7aa" };
+    case "activities":
+      return { backgroundColor: "#ccfbf1", color: "#0f766e", border: "1px solid #99f6e4" };
+    case "shopping":
+      return { backgroundColor: "#fce7f3", color: "#be185d", border: "1px solid #fbcfe8" };
+    default:
+      return { backgroundColor: "#fef9c3", color: "#a16207", border: "1px solid #fef08a" };
+  }
+}
 
 export function ExpenseList({
   expenses,
@@ -117,12 +133,12 @@ export function ExpenseList({
               <td style={{ padding: "13px 15px" }}>
                 <span
                   style={{
+                    display: "inline-block",
                     padding: "4px 11px",
                     borderRadius: "999px",
-                    backgroundColor: "#e0f2fe",
-                    color: "#0369a1",
                     fontSize: "0.8rem",
                     fontWeight: 700,
+                    ...getCategoryBadgeStyle(expense.category),
                   }}
                 >
                   {expense.category}
