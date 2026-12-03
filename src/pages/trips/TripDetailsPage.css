@@ -1,0 +1,38 @@
+
+.trip-details-page {
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 24px;
+}
+
+.back-button {
+    margin-bottom: 24px;
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #f0f4ff;
+    color: #2563eb;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.trip-details-image {
+    width: 100%;
+    max-height: 420px;
+    object-fit: cover;
+    border-radius: 16px;
+}
+
+.trip-details-info {
+    padding: 24px 0;
+}
+
+.trip-details-info h1 {
+    margin: 10px 0;
+    font-size: 36px;
+}
+
+.trip-details-info p {
+    color: #666;
+    font-size: 18px;
+}

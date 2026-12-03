@@ -1,0 +1,313 @@
+
+.itinerary-page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 55px 40px 80px;
+    color: #171717;
+}
+
+.itinerary-header {
+    text-align: center;
+    margin-bottom: 45px;
+}
+
+.itinerary-header h1 {
+    font-size: 48px;
+    font-weight: 700;
+    margin: 0 0 12px;
+}
+
+.itinerary-header p {
+    color: #777;
+    font-size: 18px;
+    margin: 0;
+}
+
+/* Main layout */
+
+.itinerary-content {
+    display: grid;
+    grid-template-columns: 230px 1fr;
+    gap: 35px;
+    align-items: start;
+}
+
+/* Day selection */
+
+.itinerary-days {
+    background: #fff;
+    padding: 25px;
+    border-radius: 16px;
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.07);
+}
+
+.itinerary-days h2 {
+    font-size: 21px;
+    margin: 0 0 20px;
+}
+
+.day-button {
+    display: block;
+    width: 100%;
+    padding: 13px 15px;
+    margin-bottom: 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 9px;
+    background: #fff;
+    color: #555;
+    font-size: 15px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.day-button:hover {
+    border-color: #2563eb;
+    color: #2563eb;
+}
+
+.day-button.active {
+    background: #2563eb;
+    color: white;
+    border-color: #2563eb;
+}
+
+/* Daily activities */
+
+.activities-section {
+    margin-bottom: 35px;
+}
+
+.activities-section h2,
+.activity-form-section h2,
+.conflicts-section h2 {
+    font-size: 25px;
+    margin: 0 0 22px;
+}
+
+.activity-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 22px;
+    padding: 24px;
+    margin-bottom: 18px;
+    background: #fff;
+    border-radius: 15px;
+    box-shadow: 0 5px 22px rgba(0, 0, 0, 0.07);
+    border: 1px solid #f0f0f0;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.activity-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 28px rgba(0, 0, 0, 0.1);
+}
+
+.activity-time {
+    min-width: 95px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: #2563eb;
+}
+
+.activity-time strong {
+    font-size: 19px;
+}
+
+.activity-time span {
+    color: #888;
+    font-size: 14px;
+}
+
+.activity-info {
+    flex: 1;
+}
+
+.activity-info h3 {
+    font-size: 19px;
+    margin: 0 0 10px;
+    color: #343434;
+}
+
+.activity-info p {
+    color: #777;
+    margin: 0 0 10px;
+    line-height: 1.5;
+}
+
+.activity-info span,
+.activity-info small {
+    display: block;
+    color: #777;
+    margin-top: 7px;
+}
+
+.activity-info small {
+    color: #2563eb;
+    text-transform: capitalize;
+}
+
+/* Activity buttons */
+
+.activity-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.activity-actions button,
+.form-actions button {
+    padding: 9px 13px;
+    border: none;
+    border-radius: 7px;
+    background: #eff6ff;
+    color: #2563eb;
+    cursor: pointer;
+    font-size: 14px;
+    transition: 0.2s;
+}
+
+.activity-actions button:hover,
+.form-actions button:hover {
+    background: #2563eb;
+    color: white;
+}
+
+.activity-actions button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+/* Activity form */
+
+.activity-form-section {
+    background: #fff;
+    padding: 30px;
+    border-radius: 16px;
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.07);
+}
+
+.activity-form-section form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+
+.activity-form-section label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: #444;
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.activity-form-section input,
+.activity-form-section textarea,
+.activity-form-section select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    border: 1px solid #ddd;
+    border-radius: 9px;
+    font: inherit;
+    font-weight: 400;
+    color: #333;
+    background: white;
+}
+
+.activity-form-section input:focus,
+.activity-form-section textarea:focus,
+.activity-form-section select:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.activity-form-section textarea {
+    min-height: 90px;
+    resize: vertical;
+}
+
+.form-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 12px;
+}
+
+.form-actions button {
+    padding: 12px 20px;
+    background: #2563eb;
+    color: white;
+    font-size: 15px;
+}
+
+.form-actions button[type="button"] {
+    background: #eee;
+    color: #444;
+}
+
+/* Schedule conflicts */
+
+.conflicts-section {
+    margin-top: 30px;
+    padding: 22px;
+    border: 1px solid #fecaca;
+    border-radius: 12px;
+    background: #fff7f7;
+}
+
+.conflicts-section h2 {
+    color: #b91c1c;
+}
+
+.conflicts-section p {
+    color: #991b1b;
+    margin-bottom: 8px;
+}
+
+/* Responsive design */
+
+@media (max-width: 850px) {
+    .itinerary-content {
+        grid-template-columns: 1fr;
+    }
+
+    .itinerary-days {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .itinerary-days h2 {
+        width: 100%;
+    }
+
+    .day-button {
+        width: auto;
+        margin: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .itinerary-page {
+        padding: 35px 18px;
+    }
+
+    .itinerary-header h1 {
+        font-size: 34px;
+    }
+
+    .activity-card {
+        flex-direction: column;
+    }
+
+    .activity-form-section form {
+        grid-template-columns: 1fr;
+    }
+
+    .form-actions {
+        flex-wrap: wrap;
+    }
+}
