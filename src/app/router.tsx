@@ -1,8 +1,10 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useContext } from 'react';
+import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
 
 import Navbar from '../components/layout/Navbar';
 
 import { AuthProvider } from '../features/auth/AuthProvider';
+import { AuthContext } from '../features/auth/AuthContext';
 import ProtectedRoute from '../features/auth/ProtectedRoute';
 
 import HomePage from '../pages/home/HomePage';
@@ -14,8 +16,37 @@ import TripDetailsPage from '../pages/trips/TripDetailsPage';
 import ItineraryPage from '../pages/itinerary/ItineraryPage';
 import CalendarPage from '../pages/calendar/CalendarPage';
 
+import { BudgetPage } from '../pages/finance/BudgetPage';
+import { FavouritesPage } from '../pages/favourites/FavouritesPage';
+
 import LoginPage from '../pages/auth/LoginPage';
 import RegisterPage from '../pages/auth/RegisterPage';
+
+function BudgetRouteWrapper() {
+    const authContext = useContext(AuthContext);
+    const { tripId } = useParams();
+
+    if (authContext?.loading) {
+        return <p>Loading session...</p>;
+    }
+
+    return (
+        <BudgetPage
+            userId={authContext?.user?.uid}
+            tripId={tripId}
+        />
+    );
+}
+
+function FavouritesRouteWrapper() {
+    const authContext = useContext(AuthContext);
+
+    if (authContext?.loading) {
+        return <p>Loading session...</p>;
+    }
+
+    return <FavouritesPage userId={authContext?.user?.uid} />;
+}
 
 export function AppRouter() {
     return (
@@ -45,7 +76,13 @@ export function AppRouter() {
                             path="/trips/:tripId/itinerary"
                             element={<ItineraryPage />}
                         />
+                        <Route
+                            path="/trips/:tripId/budget"
+                            element={<BudgetRouteWrapper />}
+                        />
 
+                        <Route path="/budget" element={<BudgetRouteWrapper />} />
+                        <Route path="/favourites" element={<FavouritesRouteWrapper />} />
                         <Route path="/itinerary" element={<ItineraryPage />} />
                         <Route path="/calendar" element={<CalendarPage />} />
                     </Route>

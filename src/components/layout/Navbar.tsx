@@ -38,6 +38,8 @@ function Navbar() {
                 <Link to="/destinations">Destinations</Link>
                 <Link to="/trips">My Trips</Link>
                 <Link to="/calendar">Calendar</Link>
+                <Link to="/budget">Budget</Link>
+                <Link to="/favourites">Favourites</Link>
 
                 {user ? (
                     <button onClick={handleLogout}>
