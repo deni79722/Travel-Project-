@@ -29,3 +29,18 @@ nav {
 .navbar-links a:hover {
     color: #2563eb;
 }
+
+.navbar-logout {
+    background-color: #2563eb;
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: inherit;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.navbar-logout:hover {
+    background-color: #1d4ed8;
+}

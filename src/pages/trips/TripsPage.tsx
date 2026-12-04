@@ -1,3 +1,4 @@
+
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -5,7 +6,6 @@ import type { Trip } from '../../models/Trip';
 import type { Destination } from '../../models/Destination';
 
 import { useAuth } from '../../features/auth/useAuth';
-
 import { getDestinations } from '../../services/destinationService';
 
 import {
@@ -19,10 +19,12 @@ import './TripsPage.css';
 
 function TripsPage() {
     const navigate = useNavigate();
-    const { user } = useAuth();
-
     const location = useLocation();
-    const preselectedDestinationId = (location.state as { destinationId?: string } | null)?.destinationId;
+    const { user, loading: authLoading } = useAuth();
+
+    const preselectedDestinationId = (
+        location.state as { destinationId?: string } | null
+    )?.destinationId;
 
     const [trips, setTrips] = useState<Trip[]>([]);
     const [destinations, setDestinations] = useState<Destination[]>([]);
@@ -31,7 +33,7 @@ function TripsPage() {
     const [loadingDestinations, setLoadingDestinations] = useState(true);
     const [destinationError, setDestinationError] = useState('');
 
-    const [loadingTrips, setLoadingTrips] = useState(true);
+    const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
     const [tripError, setTripError] = useState('');
     const [formError, setFormError] = useState('');
     const [savingTrip, setSavingTrip] = useState(false);
@@ -43,6 +45,29 @@ function TripsPage() {
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
     const [description, setDescription] = useState('');
+
+    // Load the authenticated user's trips in real time.
+    useEffect(() => {
+        if (authLoading || !user) {
+            return;
+        }
+
+        const unsubscribe = subscribeToUserTrips(
+            user.uid,
+            (userTrips) => {
+                setTrips(userTrips);
+                setLoadedUserId(user.uid);
+                setTripError('');
+            },
+            (error) => {
+                setTripError('Could not load your trips. Please try again.');
+                setLoadedUserId(user.uid);
+                console.error('Trip subscription error:', error);
+            }
+        );
+
+        return () => unsubscribe();
+    }, [user, authLoading]);
 
     // Load destinations from Firestore.
     useEffect(() => {
@@ -61,32 +86,11 @@ function TripsPage() {
         loadDestinations();
     }, []);
 
-    // Listen for real-time changes to the authenticated user's trips.
-    useEffect(() => {
-        if (!user) {
-            setTrips([]);
-            setLoadingTrips(false);
-            return;
-        }
+    // Derive the loading state from authentication and loaded user data.
+    const loadingTrips =
+        authLoading || (!!user && loadedUserId !== user.uid);
 
-        setLoadingTrips(true);
-        setTripError('');
-
-        const unsubscribe = subscribeToUserTrips(
-            user.uid,
-            (userTrips) => {
-                setTrips(userTrips);
-                setLoadingTrips(false);
-            },
-            (error) => {
-                setTripError('Could not load your trips. Please try again.');
-                setLoadingTrips(false);
-                console.error('Trip subscription error:', error);
-            }
-        );
-
-        return () => unsubscribe();
-    }, [user]);
+    const visibleTrips = user ? trips : [];
 
     // Clear the form.
     function resetForm() {
@@ -102,24 +106,22 @@ function TripsPage() {
 
     function openCreateForm() {
         resetForm();
-    
+
         if (preselectedDestinationId) {
             setDestinationId(preselectedDestinationId);
         }
-    
+
         setShowForm(true);
     }
 
     // Open the form with an existing trip's information.
     function handleEditTrip(trip: Trip) {
         setEditingTrip(trip);
-
         setTripName(trip.name);
         setDestinationId(trip.destinationId);
         setStartDate(trip.startDate);
         setEndDate(trip.endDate);
         setDescription(trip.description ?? '');
-
         setShowForm(true);
     }
 
@@ -172,7 +174,7 @@ function TripsPage() {
                 destinationName: selectedDestination.name,
                 startDate,
                 endDate,
-                description: description.trim(),
+                description: description.trim()
             };
 
             if (editingTrip) {
@@ -183,13 +185,12 @@ function TripsPage() {
                 await createTrip({
                     ...tripData,
                     ownerId: user.uid,
-                    currency: 'EUR',
+                    currency: 'EUR'
                 });
             }
 
             // The real-time listener updates the trips automatically.
             resetForm();
-
         } catch (error) {
             console.error('Error saving trip:', error);
             setTripError('Could not save your trip. Please try again.');
@@ -237,7 +238,7 @@ function TripsPage() {
             </header>
 
             {tripError && (
-                <p className="error-message">
+                <p className="error-message" role="alert">
                     {tripError}
                 </p>
             )}
@@ -270,7 +271,6 @@ function TripsPage() {
 
                         <label>
                             Destination
-
                             <select
                                 value={destinationId}
                                 onChange={(event) =>
@@ -371,70 +371,73 @@ function TripsPage() {
             )}
 
             <section className="trips-grid">
-                {loadingTrips && (
+                {loadingTrips ? (
                     <p>Loading your trips...</p>
-                )}
+                ) : (
+                    visibleTrips.map((trip) => (
+                        <article className="trip-card" key={trip.id}>
+                            <div className="trip-image-placeholder">
+                                <span>✈️</span>
+                            </div>
 
-                {!loadingTrips && trips.map((trip) => (
-                    <article className="trip-card" key={trip.id}>
-                        <div className="trip-image-placeholder">
-                            <span>✈️</span>
-                        </div>
+                            <div className="trip-info">
+                                <h2>{trip.name}</h2>
 
-                        <div className="trip-info">
-                            <h2>{trip.name}</h2>
-
-                            <p className="trip-destination">
-                                📍 {trip.destinationName}
-                            </p>
-
-                            <p className="trip-dates">
-                                {trip.startDate} — {trip.endDate}
-                            </p>
-
-                            <button
-                                className="view-trip-button"
-                                onClick={() =>
-                                    navigate(`/trips/${trip.id}`, {
-                                        state: { trip }
-                                    })
-                                }
-                            >
-                                View Trip
-                            </button>
-
-                            {trip.description && (
-                                <p className="trip-description">
-                                    {trip.description}
+                                <p className="trip-destination">
+                                    📍 {trip.destinationName}
                                 </p>
-                            )}
 
-                            <div className="trip-actions">
+                                <p className="trip-dates">
+                                    {trip.startDate} — {trip.endDate}
+                                </p>
+
                                 <button
                                     className="view-trip-button"
-                                    onClick={() => handleEditTrip(trip)}
+                                    onClick={() =>
+                                        navigate(`/trips/${trip.id}`, {
+                                            state: { trip }
+                                        })
+                                    }
                                 >
-                                    Edit
+                                    View Trip
                                 </button>
 
-                                <button
-                                    className="delete-trip-button"
-                                    onClick={() => handleDeleteTrip(trip.id)}
-                                >
-                                    Delete
-                                </button>
+                                {trip.description && (
+                                    <p className="trip-description">
+                                        {trip.description}
+                                    </p>
+                                )}
+
+                                <div className="trip-actions">
+                                    <button
+                                        className="view-trip-button"
+                                        onClick={() => handleEditTrip(trip)}
+                                    >
+                                        Edit
+                                    </button>
+
+                                    <button
+                                        className="delete-trip-button"
+                                        onClick={() => handleDeleteTrip(trip.id)}
+                                    >
+                                        Delete
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </article>
-                ))}
+                        </article>
+                    ))
+                )}
             </section>
 
-            {!loadingTrips && trips.length === 0 && !tripError && (
-                <div className="empty-trips">
-                    <h2>No trips planned yet!</h2>
-                    <p>Start planning your next adventure.</p>
-                </div>
-            )}
+            {!loadingTrips &&
+                user &&
+                visibleTrips.length === 0 &&
+                !tripError && (
+                    <div className="empty-trips">
+                        <h2>No trips planned yet!</h2>
+                        <p>Start planning your next adventure.</p>
+                    </div>
+                )}
         </main>
     );
 }

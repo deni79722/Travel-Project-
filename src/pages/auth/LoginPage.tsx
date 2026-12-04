@@ -41,8 +41,16 @@ function LoginPage() {
             );
 
             navigate("/trips");
-        } catch (error: any) {
-            switch (error.code) {
+        } catch (error: unknown) {
+            const errorCode =
+                typeof error === "object" &&
+                error !== null &&
+                "code" in error &&
+                typeof error.code === "string"
+                    ? error.code
+                    : "";
+
+            switch (errorCode) {
                 case "auth/invalid-credential":
                 case "auth/wrong-password":
                 case "auth/user-not-found":
@@ -116,4 +124,3 @@ function LoginPage() {
 }
 
 export default LoginPage;
-

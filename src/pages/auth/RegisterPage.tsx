@@ -63,31 +63,15 @@ function RegisterPage() {
             });
 
             navigate("/trips");
-        } catch (error: unknown) {
-            const errorCode = (error as { code?: string }).code;
+        } catch (error) {
+    console.error('Registration error:', error);
 
-            switch (errorCode) {
-                case "auth/email-already-in-use":
-                    setError("An account with this email already exists.");
-                    break;
-
-                case "auth/invalid-email":
-                    setError("Please enter a valid email address.");
-                    break;
-
-                case "auth/weak-password":
-                    setError("Please choose a stronger password.");
-                    break;
-
-                case "auth/operation-not-allowed":
-                    setError("Email and password registration is not enabled.");
-                    break;
-
-                default:
-                    setError("Registration failed. Please try again.");
-                    console.error("Registration error:", error);
-            }
-        } finally {
+    if (error instanceof Error) {
+        setError(error.message);
+    } else {
+        setError('An unexpected error occurred.');
+    }
+}finally {
             setLoading(false);
         }
     }

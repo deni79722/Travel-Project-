@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 
 import { useAuth } from '../../features/auth/useAuth';
@@ -34,23 +35,26 @@ function CalendarPage() {
     const { user } = useAuth();
 
     const [trips, setTrips] = useState<CalendarTrip[]>([]);
-    const [loadingTrips, setLoadingTrips] = useState(true);
+    const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
     const [tripError, setTripError] = useState('');
 
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedTrip, setSelectedTrip] =
         useState<CalendarTrip | null>(null);
 
-    // Load the authenticated user's trips from Firestore.
+    // Show trips only after they have been loaded for the current user.
+    const visibleTrips =
+        user && loadedUserId === user.uid ? trips : [];
+
+    // A user is still loading until their trips have been received.
+    const isLoadingTrips =
+        !!user && loadedUserId !== user.uid;
+
+    // Subscribe to the authenticated user's trips in Firestore.
     useEffect(() => {
         if (!user) {
-            setTrips([]);
-            setLoadingTrips(false);
             return;
         }
-
-        setLoadingTrips(true);
-        setTripError('');
 
         const unsubscribe = subscribeToUserTrips(
             user.uid,
@@ -65,12 +69,15 @@ function CalendarPage() {
                     }))
                 );
 
-                setLoadingTrips(false);
+                setLoadedUserId(user.uid);
+                setTripError('');
             },
             (error) => {
                 console.error('Error loading calendar trips:', error);
-                setTripError('Could not load your calendar. Please try again.');
-                setLoadingTrips(false);
+                setTripError(
+                    'Could not load your calendar. Please try again.'
+                );
+                setLoadedUserId(user.uid);
             }
         );
 
@@ -94,7 +101,8 @@ function CalendarPage() {
     // Generate the days for each week.
     const weeks = Array.from({ length: numberOfWeeks }, (_, weekIndex) => {
         return Array.from({ length: 7 }, (_, weekdayIndex) => {
-            const day = weekIndex * 7 + weekdayIndex - startingDay + 1;
+            const day =
+                weekIndex * 7 + weekdayIndex - startingDay + 1;
 
             return day >= 1 && day <= daysInMonth ? day : null;
         });
@@ -113,8 +121,10 @@ function CalendarPage() {
     }
 
     function isToday(day: number): boolean {
-        return formatDate(new Date(year, month, day)) ===
-            formatDate(new Date());
+        return (
+            formatDate(new Date(year, month, day)) ===
+            formatDate(new Date())
+        );
     }
 
     // Find trips that overlap with a particular calendar week.
@@ -128,16 +138,24 @@ function CalendarPage() {
         const weekEnd = new Date(weekStart);
         weekEnd.setDate(weekEnd.getDate() + 6);
 
-        return trips
+        return visibleTrips
             .filter((trip) => {
-                const tripStart = new Date(`${trip.startDate}T00:00:00`);
-                const tripEnd = new Date(`${trip.endDate}T00:00:00`);
+                const tripStart = new Date(
+                    `${trip.startDate}T00:00:00`
+                );
+                const tripEnd = new Date(
+                    `${trip.endDate}T00:00:00`
+                );
 
                 return tripStart <= weekEnd && tripEnd >= weekStart;
             })
             .map((trip) => {
-                const tripStart = new Date(`${trip.startDate}T00:00:00`);
-                const tripEnd = new Date(`${trip.endDate}T00:00:00`);
+                const tripStart = new Date(
+                    `${trip.startDate}T00:00:00`
+                );
+                const tripEnd = new Date(
+                    `${trip.endDate}T00:00:00`
+                );
 
                 const visibleStart =
                     tripStart < weekStart ? weekStart : tripStart;
@@ -168,9 +186,13 @@ function CalendarPage() {
 
             <header className="calendar-header">
                 <div>
-                    <p className="section-subtitle">YOUR TRAVEL SCHEDULE</p>
+                    <p className="section-subtitle">
+                        YOUR TRAVEL SCHEDULE
+                    </p>
                     <h1>Trip Calendar</h1>
-                    <p>Keep track of all your upcoming adventures.</p>
+                    <p>
+                        Keep track of all your upcoming adventures.
+                    </p>
                 </div>
 
                 <div className="calendar-navigation">
@@ -201,13 +223,16 @@ function CalendarPage() {
                     })}
                 </h2>
 
-                {loadingTrips ? (
+                {isLoadingTrips ? (
                     <p>Loading your trips...</p>
                 ) : (
                     <>
                         <div className="calendar-weekdays">
                             {weekdays.map((weekday) => (
-                                <div className="calendar-weekday" key={weekday}>
+                                <div
+                                    className="calendar-weekday"
+                                    key={weekday}
+                                >
                                     {weekday}
                                 </div>
                             ))}
@@ -215,15 +240,24 @@ function CalendarPage() {
 
                         <div className="calendar-weeks">
                             {weeks.map((week, weekIndex) => (
-                                <div className="calendar-week-row" key={weekIndex}>
+                                <div
+                                    className="calendar-week-row"
+                                    key={weekIndex}
+                                >
 
                                     <div className="calendar-week-grid">
                                         {week.map((day, weekdayIndex) => (
                                             <div
                                                 key={weekdayIndex}
                                                 className={`calendar-day ${
-                                                    day && isToday(day) ? 'today' : ''
-                                                } ${day === null ? 'empty-day' : ''}`}
+                                                    day && isToday(day)
+                                                        ? 'today'
+                                                        : ''
+                                                } ${
+                                                    day === null
+                                                        ? 'empty-day'
+                                                        : ''
+                                                }`}
                                             >
                                                 {day && (
                                                     <span className="day-number">
@@ -235,30 +269,40 @@ function CalendarPage() {
                                     </div>
 
                                     <div className="calendar-week-events">
-                                        {getTripsForWeek(weekIndex).map((trip) => (
-                                            <button
-                                                type="button"
-                                                className="calendar-trip"
-                                                key={trip.id}
-                                                style={{
-                                                    gridColumn: `${trip.startColumn + 1} / ${trip.endColumn + 2}`,
-                                                }}
-                                                title={`${trip.name} - ${trip.destinationName}`}
-                                                onClick={() => setSelectedTrip(trip)}
-                                            >
-                                                {trip.name}
-                                            </button>
-                                        ))}
+                                        {getTripsForWeek(weekIndex).map(
+                                            (trip) => (
+                                                <button
+                                                    type="button"
+                                                    className="calendar-trip"
+                                                    key={trip.id}
+                                                    style={{
+                                                        gridColumn: `${
+                                                            trip.startColumn + 1
+                                                        } / ${
+                                                            trip.endColumn + 2
+                                                        }`,
+                                                    }}
+                                                    title={`${trip.name} - ${trip.destinationName}`}
+                                                    onClick={() =>
+                                                        setSelectedTrip(trip)
+                                                    }
+                                                >
+                                                    {trip.name}
+                                                </button>
+                                            )
+                                        )}
                                     </div>
 
                                 </div>
                             ))}
                         </div>
 
-                        {trips.length === 0 && (
+                        {visibleTrips.length === 0 && (
                             <div className="empty-trips">
                                 <h2>No trips planned yet!</h2>
-                                <p>Your trips will appear here once you create them.</p>
+                                <p>
+                                    Your trips will appear here once you create them.
+                                </p>
                             </div>
                         )}
                     </>
@@ -284,7 +328,9 @@ function CalendarPage() {
                             ×
                         </button>
 
-                        <p className="section-subtitle">TRIP DETAILS</p>
+                        <p className="section-subtitle">
+                            TRIP DETAILS
+                        </p>
 
                         <h2>{selectedTrip.name}</h2>
 

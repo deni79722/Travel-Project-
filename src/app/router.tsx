@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
 import Navbar from '../components/layout/Navbar';
@@ -40,13 +41,10 @@ export function AppRouter() {
                     <Route element={<ProtectedRoute />}>
                         <Route path="/trips" element={<TripsPage />} />
                         <Route path="/trips/:tripId" element={<TripDetailsPage />} />
-
                         <Route
                             path="/trips/:tripId/itinerary"
                             element={<ItineraryPage />}
                         />
-
-                        <Route path="/itinerary" element={<ItineraryPage />} />
                         <Route path="/calendar" element={<CalendarPage />} />
                     </Route>
 

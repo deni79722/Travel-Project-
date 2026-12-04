@@ -1,15 +1,17 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { signOut } from 'firebase/auth';
-import { auth } from '../../firebase/firebase';
+
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { Link, useNavigate } from 'react-router-dom';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+
+import { auth } from '../../firebase/firebase';
 
 import './Navbar.css';
 
 function Navbar() {
+    const [user, setUser] = useState<User | null>(null);
     const navigate = useNavigate();
-    const [user, setUser] = useState(auth.currentUser);
 
+    // Check whether a user is authenticated.
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
             setUser(currentUser);
@@ -18,12 +20,13 @@ function Navbar() {
         return () => unsubscribe();
     }, []);
 
+    // Log out the current user.
     async function handleLogout() {
         try {
             await signOut(auth);
             navigate('/login');
         } catch (error) {
-            console.error('Logout failed:', error);
+            console.error('Error logging out:', error);
         }
     }
 
@@ -39,15 +42,18 @@ function Navbar() {
                 <Link to="/trips">My Trips</Link>
                 <Link to="/calendar">Calendar</Link>
 
-                {user ? (
-                    <button onClick={handleLogout}>
-                        Logout
-                    </button>
-                ) : (
+                {!user ? (
                     <>
                         <Link to="/login">Login</Link>
                         <Link to="/register">Register</Link>
                     </>
+                ) : (
+                    <button
+                        className="navbar-logout"
+                        onClick={handleLogout}
+                    >
+                        Logout
+                    </button>
                 )}
             </div>
         </nav>
