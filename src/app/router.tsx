@@ -17,6 +17,7 @@ import ItineraryPage from '../pages/itinerary/ItineraryPage';
 import CalendarPage from '../pages/calendar/CalendarPage';
 
 import { BudgetPage } from '../pages/finance/BudgetPage';
+import { FinancialOverviewPage } from '../pages/finance/FinancialOverviewPage';
 import { FavouritesPage } from '../pages/favourites/FavouritesPage';
 
 import LoginPage from '../pages/auth/LoginPage';
@@ -32,6 +33,22 @@ function BudgetRouteWrapper() {
 
     return (
         <BudgetPage
+            userId={authContext?.user?.uid}
+            tripId={tripId}
+        />
+    );
+}
+
+function FinancialOverviewRouteWrapper() {
+    const authContext = useContext(AuthContext);
+    const { tripId } = useParams();
+
+    if (authContext?.loading) {
+        return <p>Loading session...</p>;
+    }
+
+    return (
+        <FinancialOverviewPage
             userId={authContext?.user?.uid}
             tripId={tripId}
         />
@@ -80,8 +97,16 @@ export function AppRouter() {
                             path="/trips/:tripId/budget"
                             element={<BudgetRouteWrapper />}
                         />
+                        <Route
+                            path="/trips/:tripId/overview"
+                            element={<FinancialOverviewRouteWrapper />}
+                        />
 
                         <Route path="/budget" element={<BudgetRouteWrapper />} />
+                        <Route
+                            path="/budget/overview"
+                            element={<FinancialOverviewRouteWrapper />}
+                        />
                         <Route path="/favourites" element={<FavouritesRouteWrapper />} />
                         <Route path="/itinerary" element={<ItineraryPage />} />
                         <Route path="/calendar" element={<CalendarPage />} />

@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   addExpense,
   deleteExpense,
   getExpenses,
   updateExpense,
 } from "../../services/expenseService";
+import { getUserTrips } from "../../services/tripService";
 import type { Expense } from "../../models/Expense";
 import type { Trip } from "../../models/Trip";
 import { BudgetSummaryCard } from "../../features/expenses/BudgetSummaryCard";
 import { ExpenseForm, type ExpenseFormValues } from "../../features/expenses/ExpenseForm";
 import { ExpenseList } from "../../features/expenses/ExpenseList";
-import { FinancialDashboard } from "../../features/expenses/FinancialDashboard";
-import type { TripFinancialInput } from "../../utils/budgetCalculations";
-
-
 
 interface BudgetPageProps {
   trip?: Trip;
@@ -42,12 +40,22 @@ export function BudgetPage({
   currency: propCurrency,
   onTripBudgetChange,
 }: BudgetPageProps) {
+  const [userTrips, setUserTrips] = useState<Trip[]>([]);
   const [standaloneTripId, setStandaloneTripId] = useState(propTripId ?? "demo-trip-1");
-  const activeTripId = trip?.id ?? propTripId ?? standaloneTripId;
-  const activeUserId = propUserId ?? trip?.ownerId ?? "demo-user-1";
-  const activeCurrency = trip?.currency ?? propCurrency ?? "EUR";
 
-  const [budget, setBudget] = useState<number | undefined>(trip?.budget ?? initialBudget ?? 1500);
+  const activeUserId = propUserId ?? trip?.ownerId ?? "demo-user-1";
+  const activeTripId = trip?.id ?? propTripId ?? standaloneTripId;
+
+  const selectedTrip = useMemo(() => {
+    if (trip) return trip;
+    return userTrips.find((t) => String(t.id) === activeTripId);
+  }, [trip, userTrips, activeTripId]);
+
+  const activeCurrency = selectedTrip?.currency ?? propCurrency ?? "EUR";
+
+  const [budget, setBudget] = useState<number | undefined>(
+    trip?.budget ?? initialBudget ?? 1500
+  );
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,13 +66,43 @@ export function BudgetPage({
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [sortBy, setSortBy] = useState<SortOption>("date-desc");
 
+  // Load real trips for the logged-in user when in standalone mode
   useEffect(() => {
-    if (trip) {
+    let active = true;
+    async function fetchTrips() {
+      if (activeUserId === "demo-user-1") {
+        setUserTrips([]);
+        return;
+      }
+      try {
+        const tripsList = await getUserTrips(activeUserId);
+        if (!active) return;
+        setUserTrips(tripsList);
+
+        // If no propTripId was passed and current standaloneTripId is still demo-trip-1,
+        // automatically switch to the user's first real trip if one exists
+        if (!propTripId && tripsList.length > 0 && standaloneTripId === "demo-trip-1") {
+          setStandaloneTripId(String(tripsList[0].id));
+        }
+      } catch {
+        // Ignore trip list errors so budget page still works in standalone/demo mode
+      }
+    }
+    void fetchTrips();
+    return () => {
+      active = false;
+    };
+  }, [activeUserId, propTripId, standaloneTripId]);
+
+  useEffect(() => {
+    if (selectedTrip?.budget !== undefined) {
+      setBudget(selectedTrip.budget);
+    } else if (trip) {
       setBudget(trip.budget);
     } else if (initialBudget !== undefined) {
       setBudget(initialBudget);
     }
-  }, [trip, initialBudget]);
+  }, [selectedTrip, trip, initialBudget]);
 
   const loadExpenses = useCallback(async () => {
     setLoading(true);
@@ -174,72 +212,10 @@ export function BudgetPage({
 
   const hasActiveFilters =
     searchQuery.trim() !== "" || selectedCategory !== "ALL" || sortBy !== "date-desc";
-  const dashboardTripsData = useMemo<TripFinancialInput[]>(() => {
-    const activeTripEntry: TripFinancialInput = {
-      tripId: activeTripId,
-      tripName: trip?.name ?? "Current Trip",
-      destinationName: trip?.destinationName ?? "Demo Destination",
-      currency: activeCurrency,
-      budget,
-      expenses,
-    };
 
-    if (trip || propTripId) {
-      return [activeTripEntry];
-    }
+  const overviewLink =
+    trip?.id || propTripId ? `/trips/${activeTripId}/overview` : "/budget/overview";
 
-    return [
-      activeTripEntry,
-      {
-        tripId: "demo-trip-2",
-        tripName: "Rome Weekend",
-        destinationName: "Rome, Italy",
-        currency: activeCurrency,
-        budget: 900,
-        expenses: [
-          {
-            id: "demo-exp-201",
-            tripId: "demo-trip-2",
-            userId: activeUserId,
-            title: "Boutique Hotel",
-            amount: 420,
-            currency: activeCurrency,
-            category: "Accommodation",
-            date: "2026-10-12",
-          },
-          {
-            id: "demo-exp-202",
-            tripId: "demo-trip-2",
-            userId: activeUserId,
-            title: "Trattoria Dinners",
-            amount: 165,
-            currency: activeCurrency,
-            category: "Food",
-            date: "2026-10-13",
-          },
-        ],
-      },
-      {
-        tripId: "demo-trip-3",
-        tripName: "Lisbon Escape",
-        destinationName: "Lisbon, Portugal",
-        currency: activeCurrency,
-        budget: undefined, // testează cazul fără buget setat -> remaining: null
-        expenses: [
-          {
-            id: "demo-exp-301",
-            tripId: "demo-trip-3",
-            userId: activeUserId,
-            title: "Roundtrip Flights",
-            amount: 310,
-            currency: activeCurrency,
-            category: "Transport",
-            date: "2026-11-04",
-          },
-        ],
-      },
-    ];
-  }, [activeTripId, trip, propTripId, activeCurrency, budget, expenses, activeUserId]);
   return (
     <div style={{ maxWidth: "940px", margin: "0 auto", padding: "24px 20px 52px" }}>
       <div
@@ -268,10 +244,12 @@ export function BudgetPage({
               marginBottom: "4px",
             }}
           >
-            {trip ? `${trip.destinationName} · ${trip.startDate} → ${trip.endDate}` : "Trip Planner · Finance"}
+            {selectedTrip
+              ? `${selectedTrip.destinationName ?? ""} · ${selectedTrip.startDate} → ${selectedTrip.endDate}`
+              : "Trip Planner · Finance"}
           </div>
           <h1 style={{ margin: 0, fontSize: "1.75rem", color: "#ffffff" }}>
-            {trip ? `${trip.name} — Budget` : "Trip Budget & Expenses"}
+            {selectedTrip ? `${selectedTrip.name} — Budget` : "Trip Budget & Expenses"}
           </h1>
 
           {trip || propTripId ? (
@@ -279,15 +257,14 @@ export function BudgetPage({
               Trip ID: <strong>{activeTripId}</strong> · Traveler: <strong>{activeUserId}</strong>
             </p>
           ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "10px" }}>
-              <label htmlFor="active-trip-input" style={{ fontSize: "0.86rem", fontWeight: 600 }}>
-                Trip ID:
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
+              <label htmlFor="active-trip-select" style={{ fontSize: "0.86rem", fontWeight: 600 }}>
+                Trip:
               </label>
-              <input
-                id="active-trip-input"
-                type="text"
+              <select
+                id="active-trip-select"
                 value={standaloneTripId}
-                onChange={(e) => setStandaloneTripId(e.target.value.trim() || "demo-trip-1")}
+                onChange={(e) => setStandaloneTripId(e.target.value)}
                 style={{
                   padding: "5px 10px",
                   borderRadius: "8px",
@@ -297,27 +274,55 @@ export function BudgetPage({
                   fontWeight: 700,
                   fontSize: "0.86rem",
                 }}
-              />
+              >
+                {userTrips.map((t) => (
+                  <option key={String(t.id)} value={String(t.id)}>
+                    {t.name} ({String(t.id)})
+                  </option>
+                ))}
+                <option value="demo-trip-1">Demo Trip (demo-trip-1)</option>
+              </select>
+              <span style={{ fontSize: "0.8rem", opacity: 0.9 }}>
+                · User: <strong>{activeUserId}</strong>
+              </span>
             </div>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadExpenses()}
-          style={{
-            padding: "9px 16px",
-            borderRadius: "10px",
-            border: "1px solid rgba(255,255,255,0.5)",
-            backgroundColor: "rgba(255,255,255,0.18)",
-            color: "#ffffff",
-            fontSize: "0.88rem",
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
-          Refresh Data
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <Link
+            to={overviewLink}
+            style={{
+              padding: "9px 14px",
+              borderRadius: "10px",
+              border: "1px solid rgba(255,255,255,0.65)",
+              backgroundColor: "#ffffff",
+              color: "#0f172a",
+              fontSize: "0.86rem",
+              fontWeight: 700,
+              textDecoration: "none",
+            }}
+          >
+            Overview & Comparisons
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => void loadExpenses()}
+            style={{
+              padding: "9px 16px",
+              borderRadius: "10px",
+              border: "1px solid rgba(255,255,255,0.5)",
+              backgroundColor: "rgba(255,255,255,0.18)",
+              color: "#ffffff",
+              fontSize: "0.88rem",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Refresh Data
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -344,7 +349,6 @@ export function BudgetPage({
         expenses={expenses}
         onBudgetChange={(val) => void handleBudgetUpdate(val)}
       />
-      <FinancialDashboard tripsData={dashboardTripsData} currency={activeCurrency} />
 
       <ExpenseForm
         defaultCurrency={activeCurrency}
