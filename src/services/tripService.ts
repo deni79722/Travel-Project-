@@ -1,6 +1,7 @@
 import {
     collection,
     getDocs,
+    getDoc,
     addDoc,
     updateDoc,
     deleteDoc,
@@ -14,6 +15,21 @@ import { db } from '../firebase/firebase';
 import type { Trip } from '../models/Trip';
 
 const TRIPS_COLLECTION = 'trips';
+
+// Get a specific trip by its ID
+export async function getTripById(tripId: string): Promise<Trip | null> {
+    const tripRef = doc(db, TRIPS_COLLECTION, tripId);
+    const snapshot = await getDoc(tripRef);
+
+    if (!snapshot.exists()) {
+        return null;
+    }
+
+    return {
+        id: snapshot.id,
+        ...snapshot.data()
+    } as Trip;
+}
 
 // Get all trips belonging to a specific user
 export async function getUserTrips(userId: string): Promise<Trip[]> {
@@ -31,7 +47,6 @@ export async function getUserTrips(userId: string): Promise<Trip[]> {
         ...document.data()
     })) as Trip[];
 }
-
 
 // Create a new trip
 export async function createTrip(

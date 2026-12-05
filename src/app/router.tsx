@@ -1,6 +1,5 @@
 import { useContext } from 'react';
 import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
-
 import Navbar from '../components/layout/Navbar';
 
 import { AuthProvider } from '../features/auth/AuthProvider';
@@ -88,7 +87,6 @@ export function AppRouter() {
                     <Route element={<ProtectedRoute />}>
                         <Route path="/trips" element={<TripsPage />} />
                         <Route path="/trips/:tripId" element={<TripDetailsPage />} />
-
                         <Route
                             path="/trips/:tripId/itinerary"
                             element={<ItineraryPage />}
