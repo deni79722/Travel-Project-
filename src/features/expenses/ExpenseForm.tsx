@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
-import { validateExpenseInput, type ExpenseValidationResult } from "../../utils/budgetCalculations";
+﻿import { useMemo, useState } from "react";
+import {
+  validateExpenseInput,
+  type ExpenseValidationResult,
+} from "../../utils/budgetCalculations";
 import type { Expense } from "../../models/Expense";
 
 export interface ExpenseFormValues {
@@ -13,13 +16,22 @@ export interface ExpenseFormValues {
 
 interface ExpenseFormProps {
   defaultCurrency: string;
+  budget?: number;
+  expenses?: Expense[];
   editingExpense: Expense | null;
   submitting: boolean;
   onSubmit: (values: ExpenseFormValues) => Promise<void>;
   onCancelEdit: () => void;
 }
 
-const DEFAULT_CATEGORIES = ["Accommodation", "Transport", "Food", "Activities", "Shopping", "Other"];
+const DEFAULT_CATEGORIES = [
+  "Accommodation",
+  "Transport",
+  "Food",
+  "Activities",
+  "Shopping",
+  "Other",
+];
 
 const inputStyle: React.CSSProperties = {
   width: "100%",
@@ -39,6 +51,7 @@ const labelStyle: React.CSSProperties = {
   color: "#1e293b",
   marginBottom: "5px",
 };
+
 const errorTextStyle: React.CSSProperties = {
   display: "block",
   color: "#dc2626",
@@ -46,60 +59,77 @@ const errorTextStyle: React.CSSProperties = {
   marginTop: "4px",
 };
 
+const EMPTY_VALIDATION: ExpenseValidationResult = { isValid: true, errors: {} };
+
 export function ExpenseForm({
   defaultCurrency,
+  budget,
+  expenses = [],
   editingExpense,
   submitting,
   onSubmit,
   onCancelEdit,
 }: ExpenseFormProps) {
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState(defaultCurrency);
-  const [category, setCategory] = useState(DEFAULT_CATEGORIES[0]);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [note, setNote] = useState("");
-  const [errors, setErrors] = useState<ExpenseValidationResult["errors"]>({});
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  useEffect(() => {
-    if (editingExpense) {
-      setTitle(editingExpense.title);
-      setAmount(String(editingExpense.amount));
-      setCurrency(editingExpense.currency);
-      setCategory(editingExpense.category);
-      setDate(editingExpense.date);
-      setNote(editingExpense.note ?? "");
-      setErrors({});
-    } else {
-      setTitle("");
-      setAmount("");
-      setCurrency(defaultCurrency);
-      setCategory(DEFAULT_CATEGORIES[0]);
-      setDate(new Date().toISOString().slice(0, 10));
-      setNote("");
-      setErrors({});
+  const [title, setTitle] = useState(() => editingExpense?.title ?? "");
+  const [amount, setAmount] = useState(() =>
+    editingExpense ? String(editingExpense.amount) : ""
+  );
+  const [currency, setCurrency] = useState(
+    () => editingExpense?.currency || defaultCurrency
+  );
+  const [category, setCategory] = useState(
+    () => editingExpense?.category || "Food"
+  );
+  const [date, setDate] = useState(() => editingExpense?.date || todayStr);
+  const [note, setNote] = useState(() => editingExpense?.note ?? "");
+  const [validation, setValidation] =
+    useState<ExpenseValidationResult>(EMPTY_VALIDATION);
+
+  const remainingBeforeThis = useMemo(() => {
+    if (
+      budget === undefined ||
+      budget === null ||
+      Number.isNaN(Number(budget))
+    ) {
+      return undefined;
     }
-  }, [editingExpense, defaultCurrency]);
+    const spentOther = expenses
+      .filter((item) => item.id !== editingExpense?.id)
+      .reduce(
+        (sum, item) => sum + (Number.isFinite(item.amount) ? item.amount : 0),
+        0
+      );
+    return Number(budget) - spentOther;
+  }, [budget, expenses, editingExpense]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  const enteredAmount = useMemo(() => {
+    const parsed = Number(amount);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }, [amount]);
+
+  const remainingAfterThis = useMemo(() => {
+    if (remainingBeforeThis === undefined) return undefined;
+    return remainingBeforeThis - enteredAmount;
+  }, [remainingBeforeThis, enteredAmount]);
+
+  async function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    const parsedAmount = amount.trim() === "" ? Number.NaN : Number(amount);
-    const validation = validateExpenseInput({
+    const parsedAmount = Number(amount);
+    const check = validateExpenseInput({
       title,
-      amount: parsedAmount,
+      amount: Number.isFinite(parsedAmount) ? parsedAmount : NaN,
       currency,
       category,
       date,
     });
+    setValidation(check);
 
-    if (!validation.isValid) {
-      setErrors(validation.errors);
+    if (!check.isValid) {
       return;
     }
-
-    setErrors({});
-    const trimmedNote = note.trim();
 
     await onSubmit({
       title: title.trim(),
@@ -107,184 +137,258 @@ export function ExpenseForm({
       currency: currency.trim().toUpperCase(),
       category: category.trim(),
       date,
-      ...(trimmedNote ? { note: trimmedNote } : {}),
+      note: note.trim() ? note.trim() : undefined,
     });
 
     if (!editingExpense) {
       setTitle("");
       setAmount("");
+      setCategory("Food");
+      setDate(todayStr);
       setNote("");
+      setValidation(EMPTY_VALIDATION);
     }
   }
 
+  const isOverRemaining =
+    remainingAfterThis !== undefined && remainingAfterThis < 0;
+  const isNearLimit =
+    !isOverRemaining &&
+    remainingAfterThis !== undefined &&
+    budget !== undefined &&
+    budget > 0 &&
+    remainingAfterThis <= budget * 0.15;
+
   return (
-   <form
-      onSubmit={handleSubmit}
+    <form
+      onSubmit={(e) => void handleFormSubmit(e)}
       style={{
         backgroundColor: "#ffffff",
         border: "1px solid #cbd5e1",
-        borderRadius: "18px",
-        padding: "22px",
-        boxShadow: "0 8px 24px rgba(15, 23, 42, 0.05)",
+        borderRadius: "16px",
+        padding: "20px",
         marginBottom: "22px",
+        boxShadow: "0 4px 12px rgba(15, 23, 42, 0.04)",
       }}
     >
-      <div style={{ marginBottom: "16px" }}>
-        <h3 style={{ margin: 0, fontSize: "1.12rem", color: "#0f172a" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: "14px",
+        }}
+      >
+        <h2 style={{ margin: 0, fontSize: "1.15rem", color: "#0f172a" }}>
           {editingExpense ? "Edit Expense" : "Add New Expense"}
-        </h3>
-        <div
-          style={{
-            height: "3px",
-            width: "54px",
-            borderRadius: "999px",
-            background: "linear-gradient(90deg, #0ea5e9 0%, #f97316 100%)",
-            marginTop: "6px",
-          }}
-        />
+        </h2>
+        {editingExpense && (
+          <button
+            type="button"
+            onClick={() => {
+              setValidation(EMPTY_VALIDATION);
+              onCancelEdit();
+            }}
+            style={{
+              padding: "6px 12px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              backgroundColor: "#f8fafc",
+              color: "#334155",
+              fontSize: "0.82rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            Cancel Edit
+          </button>
+        )}
       </div>
-      <div style={{ display: "grid", gap: "14px" }}>
-        <div>
-          <label htmlFor="exp-title" style={labelStyle}>
-            Title *
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gap: "12px",
+          marginBottom: "12px",
+        }}
+      >
+        <div style={{ gridColumn: "1 / -1" }}>
+          <label htmlFor="expense-title" style={labelStyle}>
+            Title
           </label>
           <input
-            id="exp-title"
+            id="expense-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g., Boutique hotel in Lisbon"
+            placeholder="e.g., Ferry tickets, Trattoria dinner"
             style={inputStyle}
           />
-          {errors.title && <small style={errorTextStyle}>{errors.title}</small>}
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "12px" }}>
-          <div>
-            <label htmlFor="exp-amount" style={labelStyle}>
-              Amount *
-            </label>
-            <input
-              id="exp-amount"
-              type="number"
-              min="0"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              style={inputStyle}
-            />
-            {errors.amount && <small style={errorTextStyle}>{errors.amount}</small>}
-          </div>
-
-          <div>
-            <label htmlFor="exp-currency" style={labelStyle}>
-              Currency *
-            </label>
-            <input
-              id="exp-currency"
-              type="text"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              placeholder="EUR"
-              style={inputStyle}
-            />
-            {errors.currency && <small style={errorTextStyle}>{errors.currency}</small>}
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-          <div>
-            <label htmlFor="exp-category" style={labelStyle}>
-              Category *
-            </label>
-            <select
-              id="exp-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              style={inputStyle}
-            >
-              {DEFAULT_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            {errors.category && <small style={errorTextStyle}>{errors.category}</small>}
-          </div>
-
-          <div>
-            <label htmlFor="exp-date" style={labelStyle}>
-              Date (YYYY-MM-DD) *
-            </label>
-            <input
-              id="exp-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              style={inputStyle}
-            />
-            {errors.date && <small style={errorTextStyle}>{errors.date}</small>}
-          </div>
+          {validation.errors.title && (
+            <span style={errorTextStyle}>{validation.errors.title}</span>
+          )}
         </div>
 
         <div>
-          <label htmlFor="exp-note" style={labelStyle}>
+          <label htmlFor="expense-amount" style={labelStyle}>
+            Amount ({currency})
+          </label>
+          <input
+            id="expense-amount"
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0.00"
+            style={inputStyle}
+          />
+          {validation.errors.amount && (
+            <span style={errorTextStyle}>{validation.errors.amount}</span>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="expense-currency" style={labelStyle}>
+            Currency
+          </label>
+          <input
+            id="expense-currency"
+            type="text"
+            maxLength={3}
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+            style={inputStyle}
+          />
+          {validation.errors.currency && (
+            <span style={errorTextStyle}>{validation.errors.currency}</span>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="expense-date" style={labelStyle}>
+            Date
+          </label>
+          <input
+            id="expense-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            style={inputStyle}
+          />
+          {validation.errors.date && (
+            <span style={errorTextStyle}>{validation.errors.date}</span>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="expense-category" style={labelStyle}>
+            Category
+          </label>
+          <select
+            id="expense-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            style={inputStyle}
+          >
+            {DEFAULT_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+          {validation.errors.category && (
+            <span style={errorTextStyle}>{validation.errors.category}</span>
+          )}
+        </div>
+
+        <div style={{ gridColumn: "1 / -1" }}>
+          <label htmlFor="expense-note" style={labelStyle}>
             Note (optional)
           </label>
           <input
-            id="exp-note"
+            id="expense-note"
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Additional details or receipt reference..."
+            placeholder="Optional details..."
             style={inputStyle}
           />
         </div>
+      </div>
 
-        <div style={{ display: "flex", gap: "10px", marginTop: "4px" }}>
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{
-              padding: "10px 20px",
-              borderRadius: "10px",
-              border: "none",
-              background: editingExpense
-                ? "linear-gradient(135deg, #0d9488 0%, #0284c7 100%)"
-                : "linear-gradient(135deg, #0284c7 0%, #0ea5e9 55%, #f97316 140%)",
-              color: "#ffffff",
-              fontWeight: 700,
-              fontSize: "0.9rem",
-              cursor: submitting ? "not-allowed" : "pointer",
-              opacity: submitting ? 0.7 : 1,
-              boxShadow: "0 6px 14px -4px rgba(2, 132, 199, 0.35)",
-            }}
-          >
-            {submitting ? "Saving..." : editingExpense ? "Update Expense" : "Add Expense"}
-          </button>
-
-          {editingExpense && (
-            <button
-              type="button"
-              onClick={onCancelEdit}
-              disabled={submitting}
-              style={{
-                padding: "10px 16px",
-                borderRadius: "9px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#ffffff",
-                color: "#334155",
-                fontWeight: 500,
-                fontSize: "0.9rem",
-                cursor: "pointer",
-              }}
-            >
-              Cancel
-            </button>
+      {remainingBeforeThis !== undefined && (
+        <div
+          role="status"
+          style={{
+            padding: "10px 12px",
+            borderRadius: "10px",
+            marginBottom: "14px",
+            fontSize: "0.84rem",
+            fontWeight: 600,
+            backgroundColor: isOverRemaining
+              ? "#fff1f2"
+              : isNearLimit
+                ? "#fefce8"
+                : "#f0fdf4",
+            border: isOverRemaining
+              ? "1px solid #fda4af"
+              : isNearLimit
+                ? "1px solid #fde047"
+                : "1px solid #bbf7d0",
+            color: isOverRemaining
+              ? "#be123c"
+              : isNearLimit
+                ? "#a16207"
+                : "#166534",
+          }}
+        >
+          {isOverRemaining && remainingAfterThis !== undefined ? (
+            <>
+              Remaining budget warning: This amount exceeds your remaining budget
+              by{" "}
+              <strong>
+                {Math.abs(remainingAfterThis).toFixed(2)} {currency}
+              </strong>{" "}
+              (Available before this expense:{" "}
+              {remainingBeforeThis.toFixed(2)} {currency}).
+            </>
+          ) : (
+            <>
+              Remaining budget after this expense:{" "}
+              <strong>
+                {(remainingAfterThis ?? remainingBeforeThis).toFixed(2)}{" "}
+                {currency}
+              </strong>{" "}
+              (Available now: {remainingBeforeThis.toFixed(2)} {currency}).
+            </>
           )}
         </div>
-      </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={submitting}
+        style={{
+          width: "100%",
+          padding: "11px 16px",
+          borderRadius: "10px",
+          border: "none",
+          backgroundColor: "#0284c7",
+          color: "#ffffff",
+          fontSize: "0.94rem",
+          fontWeight: 700,
+          cursor: submitting ? "not-allowed" : "pointer",
+          opacity: submitting ? 0.7 : 1,
+        }}
+      >
+        {submitting
+          ? "Saving..."
+          : editingExpense
+            ? "Save Changes"
+            : "Add Expense"}
+      </button>
     </form>
   );
 }

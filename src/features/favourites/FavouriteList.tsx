@@ -9,6 +9,9 @@ interface FavouriteListProps {
   onClearSearch: () => void;
 }
 
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800";
+
 export function FavouriteList({
   favourites,
   destinationsById = {},
@@ -81,42 +84,95 @@ export function FavouriteList({
               justifyContent: "space-between",
               alignItems: "center",
               gap: "14px",
+              flexWrap: "wrap",
               backgroundColor: "#ffffff",
               border: "1px solid #cbd5e1",
               borderLeft: "5px solid #ec4899",
               borderRadius: "14px",
-              padding: "14px 18px",
+              padding: "12px 16px",
               boxShadow: "0 6px 18px rgba(15, 23, 42, 0.04)",
             }}
           >
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                <span style={{ fontWeight: 700, color: "#0f172a", fontSize: "1.02rem" }}>
-                  {dest ? `${dest.name}, ${dest.country}` : fav.destinationId}
-                </span>
-                <span
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "14px",
+                minWidth: 0,
+                flex: 1,
+              }}
+            >
+              <img
+                src={dest?.imageUrl || FALLBACK_IMAGE}
+                alt={dest ? dest.name : fav.destinationId}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = FALLBACK_IMAGE;
+                }}
+                style={{
+                  width: "84px",
+                  height: "64px",
+                  objectFit: "cover",
+                  borderRadius: "10px",
+                  border: "1px solid #e2e8f0",
+                  flexShrink: 0,
+                }}
+              />
+
+              <div style={{ minWidth: 0 }}>
+                <div
                   style={{
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "#be185d",
-                    backgroundColor: "#fce7f3",
-                    padding: "2px 8px",
-                    borderRadius: "999px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    flexWrap: "wrap",
                   }}
                 >
-                  Saved
-                </span>
-              </div>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      fontSize: "1.02rem",
+                    }}
+                  >
+                    {dest ? `${dest.name}, ${dest.country}` : fav.destinationId}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "0.74rem",
+                      fontWeight: 700,
+                      color: "#be185d",
+                      backgroundColor: "#fce7f3",
+                      padding: "2px 8px",
+                      borderRadius: "999px",
+                    }}
+                  >
+                    Saved
+                  </span>
+                </div>
 
-              {dest?.description && (
-                <p style={{ margin: "4px 0 0", fontSize: "0.86rem", color: "#334155" }}>
-                  {dest.description}
-                </p>
-              )}
+                {dest?.description && (
+                  <p
+                    style={{
+                      margin: "4px 0 0",
+                      fontSize: "0.86rem",
+                      color: "#334155",
+                    }}
+                  >
+                    {dest.description}
+                  </p>
+                )}
 
-              <div style={{ fontSize: "0.78rem", color: "#64748b", marginTop: "4px" }}>
-                ID: <code>{fav.destinationId}</code> · Saved on{" "}
-                {new Date(fav.createdAt).toLocaleString()}
+                <div
+                  style={{
+                    fontSize: "0.78rem",
+                    color: "#64748b",
+                    marginTop: "4px",
+                  }}
+                >
+                  ID: <code>{fav.destinationId}</code> · Saved on{" "}
+                  {new Date(fav.createdAt).toLocaleString()}
+                </div>
               </div>
             </div>
 

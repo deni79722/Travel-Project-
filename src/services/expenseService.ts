@@ -13,6 +13,14 @@ function expensesCollectionRef(tripId: string) {
   return collection(db, "trips", tripId, "expenses");
 }
 
+function removeUndefinedFields<T extends Record<string, unknown>>(
+  obj: T
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined)
+  );
+}
+
 export async function getExpenses(tripId: string): Promise<Expense[]> {
   const snapshot = await getDocs(expensesCollectionRef(tripId));
   return snapshot.docs.map((docSnap) => {
@@ -29,10 +37,11 @@ export async function addExpense(
   tripId: string,
   input: Omit<Expense, "id" | "tripId">
 ): Promise<string> {
-  const docRef = await addDoc(expensesCollectionRef(tripId), {
+  const payload = removeUndefinedFields({
     ...input,
     tripId,
   });
+  const docRef = await addDoc(expensesCollectionRef(tripId), payload);
   return docRef.id;
 }
 
@@ -42,7 +51,8 @@ export async function updateExpense(
   changes: Partial<Expense>
 ): Promise<void> {
   const expenseDocRef = doc(db, "trips", tripId, "expenses", expenseId);
-  await updateDoc(expenseDocRef, changes);
+  const payload = removeUndefinedFields(changes as Record<string, unknown>);
+  await updateDoc(expenseDocRef, payload);
 }
 
 export async function deleteExpense(

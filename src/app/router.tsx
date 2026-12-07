@@ -1,4 +1,3 @@
-import { useContext } from 'react';
 import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
 import Navbar from '../components/layout/Navbar';
 
@@ -21,6 +20,10 @@ import { FavouritesPage } from '../pages/favourites/FavouritesPage';
 
 import LoginPage from '../pages/auth/LoginPage';
 import RegisterPage from '../pages/auth/RegisterPage';
+
+import { useContext, useEffect, useState } from 'react';
+import type { Destination } from '../models/Destination';
+import { getDestinations } from '../services/destinationService';
 
 function BudgetRouteWrapper() {
     const authContext = useContext(AuthContext);
@@ -56,12 +59,32 @@ function FinancialOverviewRouteWrapper() {
 
 function FavouritesRouteWrapper() {
     const authContext = useContext(AuthContext);
+    const [destinations, setDestinations] = useState<Destination[]>([]);
+
+    useEffect(() => {
+        let active = true;
+        getDestinations()
+            .then((items) => {
+                if (active) setDestinations(items);
+            })
+            .catch((err) => {
+                console.error('Failed to load destinations for favourites:', err);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     if (authContext?.loading) {
         return <p>Loading session...</p>;
     }
 
-    return <FavouritesPage userId={authContext?.user?.uid} />;
+    return (
+        <FavouritesPage
+            userId={authContext?.user?.uid}
+            destinations={destinations}
+        />
+    );
 }
 
 export function AppRouter() {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   addExpense,
@@ -7,6 +7,7 @@ import {
   updateExpense,
 } from "../../services/expenseService";
 import { getUserTrips } from "../../services/tripService";
+import { sendNotificationEmail } from "../../services/emailService";
 import type { Expense } from "../../models/Expense";
 import type { Trip } from "../../models/Trip";
 import { BudgetSummaryCard } from "../../features/expenses/BudgetSummaryCard";
@@ -17,12 +18,16 @@ interface BudgetPageProps {
   trip?: Trip;
   tripId?: string;
   userId?: string;
+  userEmail?: string;
+  userName?: string;
   initialBudget?: number;
   currency?: string;
   onTripBudgetChange?: (tripId: string, newBudget: number | undefined) => Promise<void> | void;
 }
 
 type SortOption = "date-desc" | "date-asc" | "amount-desc" | "amount-asc";
+
+const BUDGET_ALERT_THRESHOLD = 0.8;
 
 function formatFirestoreError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : fallback;
@@ -36,15 +41,20 @@ export function BudgetPage({
   trip,
   tripId: propTripId,
   userId: propUserId,
+  userEmail,
+  userName,
   initialBudget,
   currency: propCurrency,
   onTripBudgetChange,
 }: BudgetPageProps) {
   const [userTrips, setUserTrips] = useState<Trip[]>([]);
   const [standaloneTripId, setStandaloneTripId] = useState(propTripId ?? "demo-trip-1");
+  const hasAutoSelectedTrip = useRef(false);
+  const lastAlertedTripKey = useRef<string | null>(null);
 
   const activeUserId = propUserId ?? trip?.ownerId ?? "demo-user-1";
   const activeTripId = trip?.id ?? propTripId ?? standaloneTripId;
+  const recipientEmail = (userEmail ?? "timeea.grigorean@student.upt.ro").trim();
 
   const selectedTrip = useMemo(() => {
     if (trip) return trip;
@@ -53,12 +63,35 @@ export function BudgetPage({
 
   const activeCurrency = selectedTrip?.currency ?? propCurrency ?? "EUR";
 
-  const [budget, setBudget] = useState<number | undefined>(
-    trip?.budget ?? initialBudget ?? 1500
+  const derivedBudget = useMemo<number | undefined>(() => {
+    if (selectedTrip?.budget !== undefined) return selectedTrip.budget;
+    if (trip?.budget !== undefined) return trip.budget;
+    if (initialBudget !== undefined) return initialBudget;
+    return 1500;
+  }, [selectedTrip, trip, initialBudget]);
+
+  const [customBudgetOverride, setCustomBudgetOverride] = useState<{
+    tripKey: string;
+    value: number | undefined;
+  } | null>(null);
+
+  const budget =
+    customBudgetOverride && customBudgetOverride.tripKey === activeTripId
+      ? customBudgetOverride.value
+      : derivedBudget;
+
+  const setBudget = useCallback(
+    (nextBudget: number | undefined) => {
+      setCustomBudgetOverride({ tripKey: activeTripId, value: nextBudget });
+    },
+    [activeTripId]
   );
+
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [justRefreshed, setJustRefreshed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,12 +99,16 @@ export function BudgetPage({
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [sortBy, setSortBy] = useState<SortOption>("date-desc");
 
-  // Load real trips for the logged-in user when in standalone mode
+  useEffect(() => {
+    hasAutoSelectedTrip.current = false;
+  }, [activeUserId]);
+
   useEffect(() => {
     let active = true;
-    async function fetchTrips() {
+
+    async function fetchUserTrips() {
       if (activeUserId === "demo-user-1") {
-        setUserTrips([]);
+        if (active) setUserTrips([]);
         return;
       }
       try {
@@ -79,47 +116,74 @@ export function BudgetPage({
         if (!active) return;
         setUserTrips(tripsList);
 
-        // If no propTripId was passed and current standaloneTripId is still demo-trip-1,
-        // automatically switch to the user's first real trip if one exists
-        if (!propTripId && tripsList.length > 0 && standaloneTripId === "demo-trip-1") {
+        if (!propTripId && tripsList.length > 0 && !hasAutoSelectedTrip.current) {
+          hasAutoSelectedTrip.current = true;
           setStandaloneTripId(String(tripsList[0].id));
         }
       } catch {
         // Ignore trip list errors so budget page still works in standalone/demo mode
       }
     }
-    void fetchTrips();
+
+    void fetchUserTrips();
     return () => {
       active = false;
     };
-  }, [activeUserId, propTripId, standaloneTripId]);
+  }, [activeUserId, propTripId]);
 
   useEffect(() => {
-    if (selectedTrip?.budget !== undefined) {
-      setBudget(selectedTrip.budget);
-    } else if (trip) {
-      setBudget(trip.budget);
-    } else if (initialBudget !== undefined) {
-      setBudget(initialBudget);
-    }
-  }, [selectedTrip, trip, initialBudget]);
+    let active = true;
 
-  const loadExpenses = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getExpenses(activeTripId);
-      setExpenses(data);
-    } catch (err) {
-      setError(formatFirestoreError(err, "Failed to load expenses."));
-    } finally {
-      setLoading(false);
+    async function fetchInitialExpenses() {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await getExpenses(activeTripId);
+        if (active) {
+          setExpenses(data);
+        }
+      } catch (err) {
+        if (active) {
+          setError(formatFirestoreError(err, "Failed to load expenses."));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
     }
+
+    void fetchInitialExpenses();
+    return () => {
+      active = false;
+    };
   }, [activeTripId]);
 
-  useEffect(() => {
-    void loadExpenses();
-  }, [loadExpenses]);
+  const refreshExpenses = useCallback(
+    async (isManualRefresh = false): Promise<Expense[]> => {
+      if (isManualRefresh) {
+        setRefreshing(true);
+      }
+      setError(null);
+      try {
+        const data = await getExpenses(activeTripId);
+        setExpenses(data);
+        if (isManualRefresh) {
+          setJustRefreshed(true);
+          window.setTimeout(() => setJustRefreshed(false), 1500);
+        }
+        return data;
+      } catch (err) {
+        setError(formatFirestoreError(err, "Failed to load expenses."));
+        return [];
+      } finally {
+        if (isManualRefresh) {
+          setRefreshing(false);
+        }
+      }
+    },
+    [activeTripId]
+  );
 
   const availableCategories = useMemo(() => {
     const unique = new Set<string>(expenses.map((item) => item.category.trim()).filter(Boolean));
@@ -171,8 +235,50 @@ export function BudgetPage({
 
   async function handleBudgetUpdate(newBudget: number | undefined) {
     setBudget(newBudget);
+    lastAlertedTripKey.current = null;
     if (onTripBudgetChange) {
       await onTripBudgetChange(activeTripId, newBudget);
+    }
+  }
+
+  async function maybeSendBudgetAlert(updatedExpenses: Expense[]) {
+    if (!budget || budget <= 0 || !recipientEmail) {
+      return;
+    }
+
+    const totalSpent = updatedExpenses.reduce((sum, item) => sum + item.amount, 0);
+    const ratio = totalSpent / budget;
+
+    if (ratio < BUDGET_ALERT_THRESHOLD) {
+      lastAlertedTripKey.current = null;
+      return;
+    }
+
+    const percent = Math.round(ratio * 100);
+    const isExceeded = totalSpent > budget;
+    const alertState = isExceeded ? "exceeded" : "threshold";
+    const alertKey = `${activeTripId}:${budget}:${alertState}:${percent}`;
+
+    if (lastAlertedTripKey.current === alertKey) {
+      return;
+    }
+
+    const tripLabel = selectedTrip?.name ?? activeTripId;
+
+    try {
+      const sent = await sendNotificationEmail({
+        toEmail: recipientEmail,
+        toName: userName ?? activeUserId,
+        subject: isExceeded
+          ? `Budget exceeded for ${tripLabel}`
+          : `Budget alert (${percent}%) for ${tripLabel}`,
+        message: `You have spent ${totalSpent} ${activeCurrency} out of ${budget} ${activeCurrency} (${percent}%) on "${tripLabel}".`,
+      });
+      if (sent) {
+        lastAlertedTripKey.current = alertKey;
+      }
+    } catch (notifyErr) {
+      console.warn("Budget email notification failed:", notifyErr);
     }
   }
 
@@ -189,7 +295,8 @@ export function BudgetPage({
           userId: activeUserId,
         });
       }
-      await loadExpenses();
+      const latestExpenses = await refreshExpenses(false);
+      await maybeSendBudgetAlert(latestExpenses);
     } catch (err) {
       setError(formatFirestoreError(err, "Failed to save expense."));
     } finally {
@@ -204,7 +311,11 @@ export function BudgetPage({
       if (editingExpense?.id === expenseId) {
         setEditingExpense(null);
       }
-      await loadExpenses();
+      const latestExpenses = await refreshExpenses(false);
+      const totalSpent = latestExpenses.reduce((sum, item) => sum + item.amount, 0);
+      if (!budget || budget <= 0 || totalSpent / budget < BUDGET_ALERT_THRESHOLD) {
+        lastAlertedTripKey.current = null;
+      }
     } catch (err) {
       setError(formatFirestoreError(err, "Failed to delete expense."));
     }
@@ -264,7 +375,10 @@ export function BudgetPage({
               <select
                 id="active-trip-select"
                 value={standaloneTripId}
-                onChange={(e) => setStandaloneTripId(e.target.value)}
+                onChange={(e) => {
+                  setEditingExpense(null);
+                  setStandaloneTripId(e.target.value);
+                }}
                 style={{
                   padding: "5px 10px",
                   borderRadius: "8px",
@@ -277,10 +391,10 @@ export function BudgetPage({
               >
                 {userTrips.map((t) => (
                   <option key={String(t.id)} value={String(t.id)}>
-                    {t.name} ({String(t.id)})
+                    {t.name}
                   </option>
                 ))}
-                <option value="demo-trip-1">Demo Trip (demo-trip-1)</option>
+                <option value="demo-trip-1">Demo Trip</option>
               </select>
               <span style={{ fontSize: "0.8rem", opacity: 0.9 }}>
                 · User: <strong>{activeUserId}</strong>
@@ -308,7 +422,8 @@ export function BudgetPage({
 
           <button
             type="button"
-            onClick={() => void loadExpenses()}
+            disabled={refreshing || loading}
+            onClick={() => void refreshExpenses(true)}
             style={{
               padding: "9px 16px",
               borderRadius: "10px",
@@ -317,10 +432,11 @@ export function BudgetPage({
               color: "#ffffff",
               fontSize: "0.88rem",
               fontWeight: 700,
-              cursor: "pointer",
+              cursor: refreshing || loading ? "not-allowed" : "pointer",
+              opacity: refreshing || loading ? 0.75 : 1,
             }}
           >
-            Refresh Data
+            {refreshing ? "Refreshing..." : justRefreshed ? "Refreshed ✓" : "Refresh Data"}
           </button>
         </div>
       </div>
@@ -351,7 +467,10 @@ export function BudgetPage({
       />
 
       <ExpenseForm
+        key={editingExpense?.id ?? "new"}
         defaultCurrency={activeCurrency}
+        budget={budget}
+        expenses={expenses}
         editingExpense={editingExpense}
         submitting={submitting}
         onSubmit={handleSaveExpense}
