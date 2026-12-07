@@ -28,6 +28,32 @@ interface BudgetPageProps {
 type SortOption = "date-desc" | "date-asc" | "amount-desc" | "amount-asc";
 
 const BUDGET_ALERT_THRESHOLD = 0.8;
+const BUDGET_STORAGE_PREFIX = "travel_project_budget_override_";
+
+function readStoredBudget(tripKey: string): number | undefined | null {
+  try {
+    const raw = window.localStorage.getItem(`${BUDGET_STORAGE_PREFIX}${tripKey}`);
+    if (raw === null) return null;
+    if (raw === "undefined") return undefined;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredBudget(tripKey: string, value: number | undefined): void {
+  try {
+    const key = `${BUDGET_STORAGE_PREFIX}${tripKey}`;
+    if (value === undefined) {
+      window.localStorage.setItem(key, "undefined");
+    } else {
+      window.localStorage.setItem(key, String(value));
+    }
+  } catch {
+    // Ignore storage errors (private mode or restricted storage)
+  }
+}
 
 function formatFirestoreError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : fallback;
@@ -70,23 +96,29 @@ export function BudgetPage({
     return 1500;
   }, [selectedTrip, trip, initialBudget]);
 
-  const [customBudgetOverride, setCustomBudgetOverride] = useState<{
+const [customBudgetOverride, setCustomBudgetOverride] = useState<{
     tripKey: string;
     value: number | undefined;
   } | null>(null);
 
-  const budget =
-    customBudgetOverride && customBudgetOverride.tripKey === activeTripId
-      ? customBudgetOverride.value
-      : derivedBudget;
+  const budget = useMemo<number | undefined>(() => {
+    if (customBudgetOverride && customBudgetOverride.tripKey === activeTripId) {
+      return customBudgetOverride.value;
+    }
+    const stored = readStoredBudget(activeTripId);
+    if (stored !== null) {
+      return stored;
+    }
+    return derivedBudget;
+  }, [customBudgetOverride, activeTripId, derivedBudget]);
 
   const setBudget = useCallback(
     (nextBudget: number | undefined) => {
       setCustomBudgetOverride({ tripKey: activeTripId, value: nextBudget });
+      writeStoredBudget(activeTripId, nextBudget);
     },
     [activeTripId]
   );
-
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [loading, setLoading] = useState(true);

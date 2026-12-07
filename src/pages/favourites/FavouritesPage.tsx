@@ -39,6 +39,7 @@ export function FavouritesPage({
 
   const [favourites, setFavourites] = useState<Favourite[]>([]);
   const [destinationInput, setDestinationInput] = useState("");
+  const [warnIfAlreadySaved, setWarnIfAlreadySaved] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCountry, setSelectedCountry] = useState("ALL");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
@@ -165,11 +166,26 @@ export function FavouritesPage({
     return sorted;
   }, [favourites, searchQuery, selectedCountry, sortBy, destinationsById]);
 
+  function handleDestinationChange(nextValue: string) {
+    setDestinationInput(nextValue);
+    const normalized = nextValue.trim().toLowerCase();
+    const alreadyExists =
+      Boolean(normalized) &&
+      favourites.some((fav) => fav.destinationId.toLowerCase() === normalized);
+    setWarnIfAlreadySaved(alreadyExists);
+  }
+
+  function handleClearSelection() {
+    setDestinationInput("");
+    setWarnIfAlreadySaved(false);
+  }
+
   function handleToggleChanged(destId: string, nowFavourite: boolean) {
     const label = destinationsById[destId]
       ? `${destinationsById[destId].name}, ${destinationsById[destId].country}`
       : destId;
     setError(null);
+    setWarnIfAlreadySaved(false);
     setStatusMessage(
       nowFavourite
         ? `"${label}" saved to favourites.`
@@ -187,6 +203,9 @@ export function FavouritesPage({
     setStatusMessage(null);
     try {
       await removeFavourite(activeUserId, destinationId);
+      if (destinationInput.trim().toLowerCase() === destinationId.toLowerCase()) {
+        setWarnIfAlreadySaved(false);
+      }
       setStatusMessage(`"${label}" removed from favourites.`);
       await refreshFavourites();
     } catch (err) {
@@ -319,7 +338,7 @@ export function FavouritesPage({
           {destinations.length > 0 ? (
             <select
               value={destinationInput}
-              onChange={(e) => setDestinationInput(e.target.value)}
+              onChange={(e) => handleDestinationChange(e.target.value)}
               aria-label="Select destination"
               style={{
                 flex: 1,
@@ -343,7 +362,7 @@ export function FavouritesPage({
             <input
               type="text"
               value={destinationInput}
-              onChange={(e) => setDestinationInput(e.target.value)}
+              onChange={(e) => handleDestinationChange(e.target.value)}
               placeholder="Enter destination ID (e.g., amalfi-coast)"
               aria-label="Destination ID"
               style={{
@@ -386,7 +405,7 @@ export function FavouritesPage({
           )}
         </div>
 
-        {isAlreadySaved && (
+        {warnIfAlreadySaved && (
           <div
             style={{
               fontSize: "0.8rem",
@@ -474,7 +493,7 @@ export function FavouritesPage({
 
                 <button
                   type="button"
-                  onClick={() => setDestinationInput("")}
+                  onClick={handleClearSelection}
                   style={{
                     padding: "5px 11px",
                     borderRadius: "8px",
